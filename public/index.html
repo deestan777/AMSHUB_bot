@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facebook CAPI Admin Panel</title>
+    <link rel="stylesheet" href="fb-capi-admin.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Facebook CAPI Admin Panel</h1>
+            <nav>
+                <button class="nav-btn active" data-section="pixels">Pixels</button>
+                <button class="nav-btn" data-section="logs">Logs</button>
+                <button class="nav-btn" data-section="test">Test Events</button>
+            </nav>
+        </header>
+
+        <!-- Pixels Section -->
+        <section id="pixels-section" class="section active">
+            <div class="section-header">
+                <h2>Manage Pixels</h2>
+                <button class="btn btn-primary" onclick="showAddPixelModal()">Add New Pixel</button>
+            </div>
+            
+            <div class="table-container">
+                <table id="pixels-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Pixel ID</th>
+                            <th>Access Token</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pixels-tbody">
+                        <tr><td colspan="5" class="loading">Loading pixels...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Logs Section -->
+        <section id="logs-section" class="section">
+            <div class="section-header">
+                <h2>Event Logs</h2>
+                <div class="filters">
+                    <input type="text" id="filter-pixel-id" placeholder="Pixel ID">
+                    <input type="text" id="filter-event-name" placeholder="Event Name">
+                    <input type="text" id="filter-click-id" placeholder="Click ID">
+                    <input type="number" id="filter-limit" placeholder="Limit" value="100">
+                    <button class="btn btn-secondary" onclick="loadLogs()">Filter</button>
+                    <button class="btn btn-warning" onclick="archiveLogs()">Archive Old Logs</button>
+                </div>
+            </div>
+            
+            <div class="table-container">
+                <table id="logs-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Click ID</th>
+                            <th>Pixel ID</th>
+                            <th>Event Name</th>
+                            <th>Source URL</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logs-tbody">
+                        <tr><td colspan="7" class="loading">Loading logs...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Test Events Section -->
+        <section id="test-section" class="section">
+            <div class="section-header">
+                <h2>Test Facebook Events</h2>
+            </div>
+            
+            <div class="test-container">
+                <div class="test-form">
+                    <h3>Send CAPI Event</h3>
+                    <form id="capi-test-form">
+                        <div class="form-group">
+                            <label>Pixel ID</label>
+                            <input type="text" name="pixel_id" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Event Name</label>
+                            <select name="event_name" required>
+                                <option value="PageView">PageView</option>
+                                <option value="Lead">Lead</option>
+                                <option value="Purchase">Purchase</option>
+                                <option value="InitiateCheckout">InitiateCheckout</option>
+                                <option value="AddToCart">AddToCart</option>
+                                <option value="ViewContent">ViewContent</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Click ID</label>
+                            <input type="text" name="click_id" placeholder="Optional">
+                        </div>
+                        <div class="form-group">
+                            <label>Source URL</label>
+                            <input type="text" name="source_url" placeholder="https://example.com">
+                        </div>
+                        <div class="form-group">
+                            <label>Email</label>
+                            <input type="email" name="email" placeholder="test@example.com">
+                        </div>
+                        <div class="form-group">
+                            <label>Phone</label>
+                            <input type="tel" name="phone" placeholder="+1234567890">
+                        </div>
+                        <button type="submit" class="btn btn-primary">Send Event</button>
+                    </form>
+                </div>
+
+                <div class="test-form">
+                    <h3>Reuse Event (RECAPI)</h3>
+                    <form id="recapi-test-form">
+                        <div class="form-group">
+                            <label>Click ID</label>
+                            <input type="text" name="clid" required>
+                        </div>
+                        <div class="form-group">
+                            <label>New Event Name</label>
+                            <select name="ev" required>
+                                <option value="Purchase">Purchase</option>
+                                <option value="Lead">Lead</option>
+                                <option value="InitiateCheckout">InitiateCheckout</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Value</label>
+                            <input type="number" name="val" placeholder="99.99" step="0.01">
+                        </div>
+                        <div class="form-group">
+                            <label>Currency</label>
+                            <input type="text" name="cur" placeholder="USD" maxlength="3">
+                        </div>
+                        <button type="submit" class="btn btn-primary">Reuse Event</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="test-result" id="test-result" style="display: none;">
+                <h3>Response</h3>
+                <pre id="test-result-content"></pre>
+            </div>
+        </section>
+    </div>
+
+    <!-- Add/Edit Pixel Modal -->
+    <div id="pixel-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closePixelModal()">&times;</span>
+            <h2 id="modal-title">Add New Pixel</h2>
+            <form id="pixel-form">
+                <input type="hidden" id="pixel-id" name="id">
+                <div class="form-group">
+                    <label>Pixel ID *</label>
+                    <input type="text" id="pixel-pixel-id" name="pixel_id" required>
+                </div>
+                <div class="form-group">
+                    <label>Access Token *</label>
+                    <input type="text" id="pixel-access-token" name="access_token" required>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closePixelModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Log Details Modal -->
+    <div id="log-modal" class="modal">
+        <div class="modal-content modal-large">
+            <span class="close" onclick="closeLogModal()">&times;</span>
+            <h2>Log Details</h2>
+            <div id="log-details"></div>
+        </div>
+    </div>
+
+    <script src="fb-capi-admin.js"></script>
+</body>
+</html>
+

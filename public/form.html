@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Application Form with Facebook CAPI</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@18.1.1/build/css/intlTelInput.css">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 500px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        input.error {
+            border-color: #ff4444;
+        }
+        input.correct {
+            border-color: #44ff44;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .input-dialog {
+            color: #ff4444;
+            font-size: 12px;
+            margin-top: 5px;
+        }
+        .iti {
+            width: 100%;
+        }
+        .info-box {
+            background: #f0f8ff;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .info-box code {
+            background: #e0e0e0;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>Application Form with Facebook CAPI</h1>
+    
+    <div class="info-box">
+        <strong>📊 Facebook CAPI is activated!</strong><br>
+        <small>
+            A <code>PageView</code> event is sent when the page loads.<br>
+            A <code>Lead</code> event is sent upon form submission.<br>
+            Use the URL parameter <code>?pixel=YOUR_PIXEL_ID</code>
+        </small>
+    </div>
+    
+    <form id="form">
+        <div class="form-group">
+            <label for="fullName">Full Name *</label>
+            <input type="text" name="fullName" id="fullName" placeholder="John Smith" required>
+        </div>
+        
+        <div class="form-group">
+            <label for="email">Email (optional)</label>
+            <input type="email" name="email" id="email" placeholder="example@email.com">
+        </div>
+        
+        <div class="form-group">
+            <label for="phone">Phone *</label>
+            <input type="tel" name="phone" id="phone" required>
+        </div>
+        
+        <!-- Hidden fields for tracking -->
+        <input type="hidden" name="clickid" value="">
+        <input type="hidden" name="offer_id" value="">
+        <input type="hidden" name="integration_id" value="">
+        
+        <button type="submit">Submit Application</button>
+    </form>
+
+    <div class="info-box" style="margin-top: 20px;">
+        <strong>💡 Example URL with parameters:</strong><br>
+        <code style="display: block; margin-top: 5px;">
+            ?pixel=123456789&clickid=abc123&gid=campaign1
+        </code>
+    </div>
+
+    <!-- Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@18.1.1/build/js/intlTelInput.min.js"></script>
+    <script src="validation.js"></script>
+</body>
+</html>
