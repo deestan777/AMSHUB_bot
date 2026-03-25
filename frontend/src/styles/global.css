@@ -1,0 +1,96 @@
+:root {
+  --ams-bg: #0f1419;
+  --ams-panel: #16181c;
+  --ams-border: #2f3336;
+  --ams-text: #e7e9ea;
+  --ams-muted: #8b98a5;
+  --ams-accent: #1d9bf0;
+  --ams-radius: 10px;
+  --ams-transition: 0.2s ease;
+}
+
+[data-theme="light"] {
+  --ams-bg: #f4f6f8;
+  --ams-panel: #ffffff;
+  --ams-border: #d8dee4;
+  --ams-text: #0f1419;
+  --ams-muted: #536471;
+  --ams-accent: #1d9bf0;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--ams-bg);
+  color: var(--ams-text);
+  transition: background-color var(--ams-transition), color var(--ams-transition);
+}
+
+@keyframes ams-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ams-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.ams-fade-enter-active,
+.ams-fade-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.ams-fade-enter-from,
+.ams-fade-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.ams-card-hover {
+  transition:
+    border-color var(--ams-transition),
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.ams-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+[data-theme="dark"] .ams-card-hover:hover {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+.ams-btn-anim {
+  transition:
+    background-color var(--ams-transition),
+    transform 0.15s ease,
+    opacity var(--ams-transition);
+}
+.ams-btn-anim:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 768px) {
+  .ams-main-mobile {
+    padding: 1rem !important;
+    max-width: 100% !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .ams-hide-xs {
+    display: none !important;
+  }
+}
