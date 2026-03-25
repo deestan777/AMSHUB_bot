@@ -111,6 +111,7 @@ export class LeadsService {
       affc: dto.affc ?? null,
       vtc: dto.vtc ?? null,
       subId: dto.subId ?? null,
+      clickId: dto.clickId ?? null,
       funnel: dto.funnel ?? null,
       lang: dto.lang ?? null,
       landingLang: dto.landingLang ?? null,
@@ -425,5 +426,73 @@ export class LeadsService {
 
   async countUnassigned(): Promise<number> {
     return this.leadsRepository.count({ where: { owner: IsNull() } })
+  }
+
+  /**
+   * Останній лід із таким зовнішнім кліком (трекер / саби з лендингу).
+   */
+  async findLatestLeadByTrackerClickId(
+    externalClickId: string,
+  ): Promise<Lead | null> {
+    const cid = externalClickId.trim()
+    if (!cid) {
+      return null
+    }
+    return this.leadsRepository
+      .createQueryBuilder("lead")
+      .where(
+        "(lead.additionalData->>'clickId' = :cid OR lead.additionalData->>'subId' = :cid OR lead.additionalData->>'subId_a' = :cid)",
+        { cid },
+      )
+      .orderBy("lead.createdAt", "DESC")
+      .getOne()
+  }
+
+  /**
+   * Додає запис постбека в additionalData.trackerPostbacks (ідемпотентно за txnId).
+   */
+  async recordTrackerPostback(
+    leadId: number,
+    entry: {
+      status: string
+      payout?: string
+      txnId?: string
+      raw: Record<string, string>
+    },
+  ): Promise<{ duplicate: boolean }> {
+    const lead = await this.leadsRepository.findOne({ where: { id: leadId } })
+    if (!lead) {
+      throw new NotFoundException(`Lead ${leadId} not found`)
+    }
+    const ad: Record<string, unknown> = {
+      ...(lead.additionalData && typeof lead.additionalData === "object"
+        ? (lead.additionalData as Record<string, unknown>)
+        : {}),
+    }
+    const list: unknown[] = Array.isArray(ad.trackerPostbacks)
+      ? [...(ad.trackerPostbacks as unknown[])]
+      : []
+    if (
+      entry.txnId &&
+      list.some(
+        (x) =>
+          x &&
+          typeof x === "object" &&
+          (x as { txnId?: string }).txnId === entry.txnId,
+      )
+    ) {
+      return { duplicate: true }
+    }
+    list.push({
+      at: new Date().toISOString(),
+      status: entry.status,
+      payout: entry.payout ?? null,
+      txnId: entry.txnId ?? null,
+      raw: entry.raw,
+    })
+    ad.trackerPostbacks = list
+    lead.additionalData = ad as Record<string, unknown>
+    await this.leadsRepository.save(lead)
+    return { duplicate: false }
   }
 }

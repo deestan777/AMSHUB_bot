@@ -131,6 +131,15 @@ export class ChatService {
     return this.toDto(saved)
   }
 
+  /** Тіло — JSON з ключем i18n для клієнта (`_i18n` + `p`). */
+  async saveSystemI18nMessage(
+    i18nKey: string,
+    params: Record<string, string | number>,
+  ): Promise<ChatMessageDto> {
+    const body = JSON.stringify({ _i18n: i18nKey, p: params })
+    return this.saveSystemMessage(body)
+  }
+
   async softDeleteMessage(id: number): Promise<boolean> {
     const m = await this.msgRepo.findOne({ where: { id, roomId: ROOM } })
     if (!m || m.deletedAt || m.kind !== "user") {

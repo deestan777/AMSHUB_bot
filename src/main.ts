@@ -36,6 +36,10 @@ async function bootstrap() {
     .addTag("auth", "Authentication and authorization endpoints")
     .addTag("users", "User management operations")
     .addTag("leads", "Lead collection from landing pages")
+    .addTag(
+      "tracker-integration",
+      "Опційно: постбеки Keitaro/Binom → зіставлення з лідом за clickId/subId",
+    )
     .addTag("fb-capi", "Facebook Conversion API integration")
     .addTag("google-capi", "Google GA4 Measurement Protocol (server-side events)")
     .addBearerAuth(

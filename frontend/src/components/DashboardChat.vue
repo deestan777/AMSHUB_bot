@@ -17,12 +17,12 @@
     <div ref="scrollRef" class="messages">
       <div
         v-for="m in messages"
-        :key="m.id"
+        :key="`${m.id}-${locale}`"
         class="msg"
         :class="{ system: m.kind === 'system', deleted: m.deleted }"
       >
         <template v-if="m.kind === 'system'">
-          <div class="system-line">{{ m.body }}</div>
+          <div class="system-line">{{ formatSystemBody(m.body) }}</div>
         </template>
         <template v-else>
           <img
@@ -149,6 +149,22 @@ function formatTime(iso) {
   } catch {
     return ""
   }
+}
+
+/** Системні рядки з бекенду: JSON `{ _i18n, p }`; старі — звичайний текст. */
+function formatSystemBody(body) {
+  if (body == null || typeof body !== "string") return ""
+  const s = body.trim()
+  if (!s.startsWith("{")) return body
+  try {
+    const o = JSON.parse(s)
+    if (o && typeof o._i18n === "string" && o.p != null && typeof o.p === "object") {
+      return t(o._i18n, o.p)
+    }
+  } catch {
+    /* ignore */
+  }
+  return body
 }
 
 function onImgErr(e) {

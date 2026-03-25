@@ -8,7 +8,8 @@
     "facebook": "Facebook",
     "google": "Google",
     "menu": "Menu",
-    "profile": "Profile"
+    "profile": "Profile",
+    "trafficResource": "Traffic"
   },
   "common": {
     "loading": "Loading…",
@@ -31,7 +32,27 @@
     "hide": "Hide",
     "time": "Time",
     "limit": "Limit",
-    "all": "All"
+    "all": "All",
+    "settings": "Settings & display"
+  },
+  "buyerStats": {
+    "title": "Buyer statistics",
+    "lead": "Lead counts, FB pixels, GA4 streams and logs. Drill down via links.",
+    "buyer": "Buyer",
+    "apiKey": "Leads API key",
+    "leads": "Leads",
+    "deps": "Deposits (FB)",
+    "fbPixels": "FB pixels",
+    "fbLogs": "FB logs",
+    "gaStreams": "GA streams",
+    "gaLogs": "GA logs",
+    "empty": "No data.",
+    "loadErr": "Failed to load",
+    "copyErr": "Could not copy key",
+    "medalGold": "Top 1 by this metric",
+    "medalSilver": "Top 2 by this metric",
+    "medalBronze": "Top 3 by this metric",
+    "sortHint": "Sort: first click descending, second ascending"
   },
   "login": {
     "title": "Sign in",
@@ -174,7 +195,12 @@
       "empty": "Message is empty.",
       "unauthorized": "Not authorized."
     },
-    "emptyName": "—"
+    "emptyName": "—",
+    "log": {
+      "readonlyOn": "[LOG] Administrator {admin} turned on read-only for {minutes} min.",
+      "readonlyOff": "[LOG] Administrator {admin} turned off read-only.",
+      "messageDeleted": "[LOG] Administrator {admin} deleted message #{id}."
+    }
   },
   "facebook": {
     "title": "Facebook CAPI",

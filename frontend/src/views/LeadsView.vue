@@ -6,59 +6,57 @@
     <section v-if="errText" class="banner error">{{ errText }}</section>
 
     <section class="panel">
-      <div class="toolbar">
-        <template v-if="auth.isAdmin">
-          <label class="inline">
-            <span>{{ t("leads.buyer") }}</span>
-            <select v-model="filterOwnerId" class="ctl-select" @change="applyFilter">
-              <option value="">{{ t("leads.all") }}</option>
-              <option value="__unassigned__">{{ t("leads.unassigned") }}</option>
-              <option v-for="u in buyers" :key="u.id" :value="String(u.id)">
-                {{ u.email }} ({{ u.id }})
-              </option>
-            </select>
-          </label>
-          <label class="inline grow">
-            <span>{{ t("common.search") }}</span>
-            <input
-              v-model="searchInput"
-              type="search"
-              class="search-inp"
-              :placeholder="t('leads.searchPlaceholder')"
-              @keydown.enter.prevent="applySearch"
-            />
-          </label>
-          <button type="button" class="btn ghost ams-btn-anim" @click="applySearch">
-            {{ t("common.search") }}
+      <div class="ams-sticky-in-panel">
+        <div class="toolbar">
+          <template v-if="auth.isAdmin">
+            <label class="inline">
+              <span>{{ t("leads.buyer") }}</span>
+              <select v-model="filterOwnerId" class="ctl-select" @change="applyFilter">
+                <option value="">{{ t("leads.all") }}</option>
+                <option value="__unassigned__">{{ t("leads.unassigned") }}</option>
+                <option v-for="u in buyers" :key="u.id" :value="String(u.id)">
+                  {{ u.email }} ({{ u.id }})
+                </option>
+              </select>
+            </label>
+            <label class="inline grow">
+              <span>{{ t("common.search") }}</span>
+              <input
+                v-model="searchInput"
+                type="search"
+                class="search-inp"
+                :placeholder="t('leads.searchPlaceholder')"
+              />
+            </label>
+          </template>
+          <button
+            type="button"
+            class="btn primary ams-btn-anim"
+            :disabled="isFetching"
+            @click="() => refetch()"
+          >
+            {{ t("common.refresh") }}
           </button>
-        </template>
-        <button
-          type="button"
-          class="btn primary ams-btn-anim"
-          :disabled="isFetching"
-          @click="() => refetch()"
-        >
-          {{ t("common.refresh") }}
-        </button>
-        <button
-          v-if="auth.isAdmin || auth.isLoggedIn"
-          type="button"
-          class="btn ghost ams-btn-anim"
-          @click="exportCsv"
-        >
-          {{ t("leads.exportCsv") }}
-        </button>
-        <span v-if="isFetching" class="muted anim-pulse">{{ t("common.loading") }}</span>
-      </div>
+          <button
+            v-if="auth.isAdmin || auth.isLoggedIn"
+            type="button"
+            class="btn ghost ams-btn-anim"
+            @click="exportCsv"
+          >
+            {{ t("leads.exportCsv") }}
+          </button>
+          <span v-if="isFetching" class="muted anim-pulse">{{ t("common.loading") }}</span>
+        </div>
 
-      <div v-if="total != null" class="pager-top muted">
-        {{ t("leads.total") }}: {{ total }} · {{ t("common.page") }} {{ page }} /
-        {{ totalPages }} · {{ t("leads.perPage") }}
-        <select v-model.number="limit" class="limit-sel" @change="page = 1">
-          <option :value="15">15</option>
-          <option :value="25">25</option>
-          <option :value="50">50</option>
-        </select>
+        <div v-if="total != null" class="pager-top muted">
+          {{ t("leads.total") }}: {{ total }} · {{ t("common.page") }} {{ page }} /
+          {{ totalPages }} · {{ t("leads.perPage") }}
+          <select v-model.number="limit" class="limit-sel" @change="page = 1">
+            <option :value="15">15</option>
+            <option :value="25">25</option>
+            <option :value="50">50</option>
+          </select>
+        </div>
       </div>
 
       <div class="table-wrap">
@@ -250,7 +248,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from "vue"
+import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query"
 import { useI18n } from "vue-i18n"
@@ -345,10 +343,16 @@ function applyFilter() {
   router.replace({ name: "leads", query: q })
 }
 
-function applySearch() {
-  searchQ.value = searchInput.value
-  page.value = 1
-}
+let searchDebounce = null
+watch(searchInput, (v) => {
+  if (!auth.isAdmin) return
+  clearTimeout(searchDebounce)
+  searchDebounce = setTimeout(() => {
+    searchQ.value = v
+    page.value = 1
+  }, 320)
+})
+onUnmounted(() => clearTimeout(searchDebounce))
 
 function openEdit(r) {
   editRow.value = r

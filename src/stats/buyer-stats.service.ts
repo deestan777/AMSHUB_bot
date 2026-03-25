@@ -15,6 +15,8 @@ export type BuyerStatsRow = {
   role: string | null
   leadsApiKey: string | null
   leadsCount: number
+  /** FB CAPI логи з подіями dep / deposit / redeposit (нижній регістр) */
+  depCount: number
   fbPixels: number
   fbLogs: number
   googleStreams: number
@@ -38,6 +40,24 @@ export class BuyerStatsService {
     private readonly mpLogRepo: Repository<GoogleMpLog>,
   ) {}
 
+  private async countDepositFbLogs(ownerId: number | null): Promise<number> {
+    const qb = this.fbLogRepo
+      .createQueryBuilder("log")
+      .where(
+        "LOWER(log.event_name) IN (:...depNames) OR LOWER(log.event_name) LIKE :depPrefix",
+        {
+          depNames: ["dep", "deposit", "redeposit"],
+          depPrefix: "dep_%",
+        },
+      )
+    if (ownerId === null) {
+      qb.andWhere("log.owner_id IS NULL")
+    } else {
+      qb.andWhere("log.owner_id = :oid", { oid: ownerId })
+    }
+    return qb.getCount()
+  }
+
   async getBuyerDashboard(): Promise<BuyerStatsRow[]> {
     const buyers = await this.userRepo.find({
       where: { role: UserRole.BUYER },
@@ -47,14 +67,21 @@ export class BuyerStatsService {
 
     const rows: BuyerStatsRow[] = []
     for (const u of buyers) {
-      const [leadsCount, fbPixels, fbLogs, googleStreams, googleMpLogs] =
-        await Promise.all([
-          this.leadRepo.count({ where: { owner: { id: u.id } } }),
-          this.fbPixelRepo.count({ where: { ownerId: u.id } }),
-          this.fbLogRepo.count({ where: { ownerId: u.id } }),
-          this.streamRepo.count({ where: { ownerId: u.id } }),
-          this.mpLogRepo.count({ where: { ownerId: u.id } }),
-        ])
+      const [
+        leadsCount,
+        depCount,
+        fbPixels,
+        fbLogs,
+        googleStreams,
+        googleMpLogs,
+      ] = await Promise.all([
+        this.leadRepo.count({ where: { owner: { id: u.id } } }),
+        this.countDepositFbLogs(u.id),
+        this.fbPixelRepo.count({ where: { ownerId: u.id } }),
+        this.fbLogRepo.count({ where: { ownerId: u.id } }),
+        this.streamRepo.count({ where: { ownerId: u.id } }),
+        this.mpLogRepo.count({ where: { ownerId: u.id } }),
+      ])
       rows.push({
         userId: u.id,
         email: u.email,
@@ -62,6 +89,7 @@ export class BuyerStatsService {
         role: u.role,
         leadsApiKey: u.leadsApiKey,
         leadsCount,
+        depCount,
         fbPixels,
         fbLogs,
         googleStreams,
@@ -79,6 +107,7 @@ export class BuyerStatsService {
       role: null,
       leadsApiKey: null,
       leadsCount: orphanLeads,
+      depCount: await this.countDepositFbLogs(null),
       fbPixels: await this.fbPixelRepo.count({ where: { ownerId: IsNull() } }),
       fbLogs: await this.fbLogRepo.count({ where: { ownerId: IsNull() } }),
       googleStreams: await this.streamRepo.count({

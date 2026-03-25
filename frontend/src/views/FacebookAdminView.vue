@@ -3,7 +3,7 @@
     <h2 class="title">{{ t("facebook.title") }}</h2>
     <p class="lead">{{ t("facebook.lead") }}</p>
 
-    <section v-if="adminFilterActive" class="panel filter-bar">
+    <section v-if="adminFilterActive" class="panel filter-bar ams-sticky-below-header">
       <p class="filter-text">
         {{ t("facebook.filterBar", { label: adminFilterLabel }) }}
         <router-link :to="{ name: 'facebook' }" class="link-reset">{{ t("facebook.showAll") }}</router-link>
@@ -68,7 +68,7 @@
 
     <section class="panel">
       <h3>{{ t("facebook.logsSection") }}</h3>
-      <div class="filters">
+      <div class="filters ams-sticky-in-panel-mid">
         <label>
           <span>{{ t("facebook.filterPixel") }}</span>
           <select v-model="logFilter.pixel_id">
@@ -151,7 +151,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed, watch } from "vue"
+import { ref, reactive, onMounted, onUnmounted, computed, watch } from "vue"
 import { useRoute } from "vue-router"
 import { useI18n } from "vue-i18n"
 import { useAuthStore } from "../stores/auth"
@@ -327,10 +327,21 @@ watch(
   },
 )
 
+let logReloadTimer = null
+watch(
+  () => ({ pixel_id: logFilter.pixel_id, limit: logFilter.limit }),
+  () => {
+    clearTimeout(logReloadTimer)
+    logReloadTimer = setTimeout(() => loadLogs(), 320)
+  },
+)
+
 onMounted(async () => {
   await loadPixels()
   await loadLogs()
 })
+
+onUnmounted(() => clearTimeout(logReloadTimer))
 </script>
 
 <style scoped>

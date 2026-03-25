@@ -3,7 +3,7 @@
     <h2 class="title">{{ t("google.title") }}</h2>
     <p class="lead">{{ t("google.lead") }}</p>
 
-    <section v-if="adminFilterActive" class="panel filter-bar">
+    <section v-if="adminFilterActive" class="panel filter-bar ams-sticky-below-header">
       <p class="filter-text">
         {{ t("google.filterBar", { label: adminFilterLabel }) }}
         <router-link :to="{ name: 'google' }" class="link-reset">{{ t("google.showAll") }}</router-link>
@@ -78,7 +78,7 @@
 
     <section class="panel">
       <h3>{{ t("google.logsSection") }}</h3>
-      <div class="filters">
+      <div class="filters ams-sticky-in-panel-mid">
         <label>
           <span>{{ t("google.filterMeasurement") }}</span>
           <select v-model="logFilter.measurement_id">
@@ -169,7 +169,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed, watch } from "vue"
+import { ref, reactive, onMounted, onUnmounted, computed, watch } from "vue"
 import { useRoute } from "vue-router"
 import { useI18n } from "vue-i18n"
 import { useAuthStore } from "../stores/auth"
@@ -351,10 +351,21 @@ watch(
   },
 )
 
+let logReloadTimer = null
+watch(
+  () => ({ measurement_id: logFilter.measurement_id, limit: logFilter.limit }),
+  () => {
+    clearTimeout(logReloadTimer)
+    logReloadTimer = setTimeout(() => loadLogs(), 320)
+  },
+)
+
 onMounted(async () => {
   await loadStreams()
   await loadLogs()
 })
+
+onUnmounted(() => clearTimeout(logReloadTimer))
 </script>
 
 <style scoped>

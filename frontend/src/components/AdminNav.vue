@@ -66,7 +66,6 @@ function onNavClick(e) {
 <style scoped>
 .nav-wrap {
   position: relative;
-  border-bottom: 1px solid var(--ams-border);
   background: color-mix(in srgb, var(--ams-panel) 92%, var(--ams-bg));
 }
 .nav-toggle {

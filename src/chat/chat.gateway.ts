@@ -131,8 +131,9 @@ export class ChatGateway implements OnGatewayConnection {
       return { error: "not_found" }
     }
     const label = u.name || u.email
-    const logMsg = await this.chatService.saveSystemMessage(
-      `[LOG] Адміністратор ${label} видалив повідомлення #${id}.`,
+    const logMsg = await this.chatService.saveSystemI18nMessage(
+      "chat.log.messageDeleted",
+      { admin: label, id },
     )
     this.server.emit("chat:messageDeleted", { id })
     this.server.emit("chat:message", logMsg)
@@ -155,8 +156,9 @@ export class ChatGateway implements OnGatewayConnection {
     const until = new Date(Date.now() + minutes * 60 * 1000)
     const iso = await this.chatService.setReadOnlyUntil(until)
     const label = u.name || u.email
-    const logMsg = await this.chatService.saveSystemMessage(
-      `[LOG] Адміністратор ${label} увімкнув режим лише читання на ${minutes} хв.`,
+    const logMsg = await this.chatService.saveSystemI18nMessage(
+      "chat.log.readonlyOn",
+      { admin: label, minutes },
     )
     this.server.emit("chat:state", { readOnlyUntil: iso })
     this.server.emit("chat:message", logMsg)
@@ -171,8 +173,9 @@ export class ChatGateway implements OnGatewayConnection {
     }
     await this.chatService.setReadOnlyUntil(null)
     const label = u.name || u.email
-    const logMsg = await this.chatService.saveSystemMessage(
-      `[LOG] Адміністратор ${label} вимкнув режим лише читання.`,
+    const logMsg = await this.chatService.saveSystemI18nMessage(
+      "chat.log.readonlyOff",
+      { admin: label },
     )
     this.server.emit("chat:state", { readOnlyUntil: null })
     this.server.emit("chat:message", logMsg)

@@ -94,3 +94,55 @@ body {
     display: none !important;
   }
 }
+
+/* Sticky filter/toolbars: під хедером після скролу */
+.ams-sticky-below-header {
+  position: sticky;
+  top: var(--ams-header-h, 108px);
+  z-index: 40;
+  background: var(--ams-panel);
+  border-bottom: 1px solid var(--ams-border);
+  margin-left: -1.5rem;
+  margin-right: -1.5rem;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+  padding-top: 0.65rem;
+  padding-bottom: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 768px) {
+  .ams-sticky-below-header {
+    margin-left: -1rem;
+    margin-right: -1rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+/* Всередині .panel (інший відступ) */
+.ams-sticky-in-panel {
+  position: sticky;
+  top: var(--ams-header-h, 108px);
+  z-index: 35;
+  background: var(--ams-panel);
+  border-bottom: 1px solid var(--ams-border);
+  margin-left: -1.25rem;
+  margin-right: -1.25rem;
+  margin-top: -1rem;
+  padding: 0.85rem 1.25rem 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+/* Ряд фільтрів всередині панелі (не перший блок) */
+.ams-sticky-in-panel-mid {
+  position: sticky;
+  top: var(--ams-header-h, 108px);
+  z-index: 35;
+  background: var(--ams-panel);
+  border-bottom: 1px solid var(--ams-border);
+  margin-left: -1.25rem;
+  margin-right: -1.25rem;
+  padding: 0.65rem 1.25rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
