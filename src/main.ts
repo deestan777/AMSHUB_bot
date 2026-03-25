@@ -4,9 +4,11 @@ import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger"
 import { AppModule } from "./app.module"
 import { join } from "path"
 import type { NestExpressApplication } from "@nestjs/platform-express"
+import { IoAdapter } from "@nestjs/platform-socket.io"
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule)
+  app.useWebSocketAdapter(new IoAdapter(app))
 
   app.enableCors({
     origin: "*",
@@ -27,7 +29,7 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle("AMS API")
     .setDescription(
-      "AMS (Advertising Management System) - Backend API with Authentication, User Management, Lead Collection, and Facebook CAPI Integration"
+      "AMS — API: auth, користувачі, ліди, Facebook CAPI, Google GA4 Measurement Protocol, Telegram-бот для моніторингу"
     )
     .setVersion("1.0.0")
     .addTag("health", "Health checks and API information")
@@ -35,6 +37,7 @@ async function bootstrap() {
     .addTag("users", "User management operations")
     .addTag("leads", "Lead collection from landing pages")
     .addTag("fb-capi", "Facebook Conversion API integration")
+    .addTag("google-capi", "Google GA4 Measurement Protocol (server-side events)")
     .addBearerAuth(
       {
         type: "http",
@@ -57,12 +60,15 @@ async function bootstrap() {
 
   Logger.log(`🚀 AMS API is running on: ${host}:${port}`)
   Logger.log(`📚 Swagger Documentation: ${host}:${port}/api`)
-  Logger.log(`🌐 Admin Panel: ${host}:${port}/fb-capi-admin.html`)
-  Logger.log(`📋 Example Form: ${host}:${port}/example-form.html`)
+  Logger.log(`🌐 FB admin (статичний): ${host}:${port}/fb-capi-admin.html або /index.html`)
+  Logger.log(`🖥️  Vue-панель: ${host}:${port}/admin/index.html#/login`)
+  Logger.log(`🔧 Vue dev (окремо): http://localhost:5173/admin/#/login`)
   Logger.log(`\n📦 Loaded Modules:`)
   Logger.log(`  ✓ Auth Module - JWT authentication`)
   Logger.log(`  ✓ Users Module - User CRUD operations`)
   Logger.log(`  ✓ Leads Module - Landing page lead collection`)
   Logger.log(`  ✓ FB-CAPI Module - Facebook Conversion API integration`)
+  Logger.log(`  ✓ Google CAPI Module - GA4 Measurement Protocol`)
+  Logger.log(`  ✓ Telegram Module - admin bot (optional)`)
 }
 bootstrap()

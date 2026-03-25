@@ -17,6 +17,10 @@ export class FbPixel {
   @Column({ type: 'varchar', length: 255 })
   access_token: string
 
+  /** Власник у AMS (users.id); null — «спадщина», бачить лише адмін */
+  @Column({ name: 'owner_id', type: 'int', nullable: true })
+  ownerId: number | null
+
   @CreateDateColumn()
   created_at: Date
 

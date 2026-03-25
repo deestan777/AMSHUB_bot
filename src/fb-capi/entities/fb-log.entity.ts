@@ -31,6 +31,10 @@ export class FbLog {
   @Column({ type: 'jsonb', nullable: true })
   fb_response_body: any
 
+  /** Власник пікселя на момент події (users.id) */
+  @Column({ name: 'owner_id', type: 'int', nullable: true })
+  ownerId: number | null
+
   @CreateDateColumn()
   created_at: Date
 }

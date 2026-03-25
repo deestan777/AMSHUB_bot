@@ -1,34 +1,156 @@
-import { Controller, Post, Get, Param, Req, Headers } from "@nestjs/common"
+import {
+  Controller,
+  Post,
+  Get,
+  Patch,
+  Param,
+  Req,
+  Res,
+  Headers,
+  Body,
+  Query,
+  UseGuards,
+} from "@nestjs/common"
+import { ApiTags, ApiBearerAuth } from "@nestjs/swagger"
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler"
 import { LeadsService } from "./leads.service"
-import { CreateLeadDto } from "./dto/create-lead.dto"
-import { Request } from "express"
+import { CreateLandingLeadDto } from "./dto/create-landing-lead.dto"
+import { UpdateLeadDto } from "./dto/update-lead.dto"
+import { LeadListQueryDto } from "./dto/lead-list-query.dto"
+import { Request, Response } from "express"
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard"
+import { RolesGuard } from "../auth/guards/roles.guard"
+import { Roles } from "../auth/decorators/roles.decorator"
+import { UserRole } from "../users/entities/user.entity"
+import { JwtRequestUser } from "../auth/jwt-request-user"
+import { UnauthorizedException } from "@nestjs/common"
+import { scopeFromJwtUser } from "../common/data-scope"
 
+function jwtActor(req: Request): JwtRequestUser {
+  const u = req.user as JwtRequestUser
+  if (!u || typeof u.userId !== "number") {
+    throw new UnauthorizedException()
+  }
+  return u
+}
+
+@ApiTags("leads")
 @Controller("leads")
 export class LeadsController {
   constructor(private readonly leadsService: LeadsService) {}
 
   @Post()
-  async create(@Req() request: Request, @Headers("x-api-key") apiKey: string) {
-    // беремо тіло запиту вручну
-    const createLeadDto: CreateLeadDto = request.body
-
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 45, ttl: 60000 } })
+  async create(
+    @Body() body: CreateLandingLeadDto,
+    @Req() request: Request,
+    @Headers("x-api-key") apiKey: string,
+  ) {
     const clientIp =
       (request.headers["x-forwarded-for"] as string)?.split(",")[0] ||
       (request.headers["x-real-ip"] as string) ||
       request.socket.remoteAddress ||
       ""
 
-    return await this.leadsService.create(createLeadDto, apiKey, clientIp)
+    return this.leadsService.createFromLanding(body, apiKey, clientIp)
+  }
+
+  @Get("export.csv")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async exportCsv(
+    @Req() req: Request,
+    @Res({ passthrough: false }) res: Response,
+    @Query("ownerId") ownerId?: string,
+    @Query("unassigned") unassigned?: string,
+    @Query("q") q?: string,
+  ) {
+    const a = jwtActor(req)
+    const scope = scopeFromJwtUser(a)
+    let filter: { ownerId?: number; unassigned?: boolean } | undefined
+    if (a.role === UserRole.ADMIN && unassigned === "1") {
+      filter = { unassigned: true }
+    } else if (
+      a.role === UserRole.ADMIN &&
+      ownerId !== undefined &&
+      ownerId !== ""
+    ) {
+      const n = parseInt(ownerId, 10)
+      if (!Number.isNaN(n)) {
+        filter = { ownerId: n }
+      }
+    }
+    const csv = await this.leadsService.buildCsvForScope(scope, filter, q)
+    const bom = "\ufeff"
+    res.setHeader("Content-Type", "text/csv; charset=utf-8")
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="leads-export.csv"',
+    )
+    res.send(bom + csv)
   }
 
   @Get()
-  async findAll() {
-    return await this.leadsService.findAll()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async findPage(
+    @Req() req: Request,
+    @Query() query: LeadListQueryDto,
+    @Query("ownerId") ownerId?: string,
+    @Query("unassigned") unassigned?: string,
+  ) {
+    const a = jwtActor(req)
+    const scope = scopeFromJwtUser(a)
+    let filter: { ownerId?: number; unassigned?: boolean } | undefined
+    if (a.role === UserRole.ADMIN && unassigned === "1") {
+      filter = { unassigned: true }
+    } else if (
+      a.role === UserRole.ADMIN &&
+      ownerId !== undefined &&
+      ownerId !== ""
+    ) {
+      const n = parseInt(ownerId, 10)
+      if (!Number.isNaN(n)) {
+        filter = { ownerId: n }
+      }
+    }
+    const page = query.page ?? 1
+    const limit = query.limit ?? 25
+    const searchQ =
+      a.role === UserRole.ADMIN ? query.q?.trim() || undefined : undefined
+    return this.leadsService.findPageForScope(
+      scope,
+      filter,
+      page,
+      limit,
+      searchQ,
+    )
+  }
+
+  @Patch(":id")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async update(
+    @Param("id") id: string,
+    @Body() dto: UpdateLeadDto,
+    @Req() req: Request,
+  ) {
+    const a = jwtActor(req)
+    const scope = scopeFromJwtUser(a)
+    return this.leadsService.updateForScope(+id, scope, dto)
   }
 
   @Get(":id")
-  async findOne(@Param("id") id: string) {
-    return await this.leadsService.findOne(+id)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async findOne(@Param("id") id: string, @Req() req: Request) {
+    const a = jwtActor(req)
+    const scope = scopeFromJwtUser(a)
+    return this.leadsService.findOneForScope(+id, scope)
   }
 }
-

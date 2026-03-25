@@ -1,9 +1,30 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from "typeorm"
+import {
+  Entity,
+  Column,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from "typeorm"
+import { User } from "../../users/entities/user.entity"
+
+export enum LeadStatus {
+  NEW = "new",
+  CONTACTED = "contacted",
+  QUALIFIED = "qualified",
+  LOST = "lost",
+  SPAM = "spam",
+}
 
 @Entity("leads")
 export class Lead {
   @PrimaryGeneratedColumn()
   id: number
+
+  /** Баєр (users.id), якщо лід з персональним x-api-key */
+  @ManyToOne(() => User, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "owner_id" })
+  owner: User | null
 
   @Column({ type: "varchar", nullable: true })
   fullName: string
@@ -22,6 +43,16 @@ export class Lead {
 
   @Column({ type: "jsonb", nullable: true })
   additionalData: Record<string, any>
+
+  @Column({
+    type: "varchar",
+    length: 32,
+    default: LeadStatus.NEW,
+  })
+  status: LeadStatus | string
+
+  @Column({ type: "text", nullable: true })
+  notes: string | null
 
   @CreateDateColumn()
   createdAt: Date

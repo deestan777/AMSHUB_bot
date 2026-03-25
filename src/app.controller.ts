@@ -56,8 +56,13 @@ export class AppController {
           health: 'GET /health',
           auth: {
             login: 'POST /auth/login',
+            telegram: 'POST /auth/telegram (Telegram Login Widget)',
             register: 'POST /auth/register',
             profile: 'GET /auth/profile'
+          },
+          vueAdmin: {
+            url: 'GET /admin/#/login (після npm run build:web)',
+            dev: 'npm run dev:web → http://localhost:5173/admin/#/login'
           },
           users: {
             list: 'GET /users',
@@ -67,9 +72,9 @@ export class AppController {
             delete: 'DELETE /users/:id'
           },
           leads: {
-            create: 'POST /leads',
-            list: 'GET /leads',
-            get: 'GET /leads/:id'
+            create: 'POST /leads (header x-api-key: LEADS_API_KEY)',
+            list: 'GET /leads (JWT, role admin)',
+            get: 'GET /leads/:id (JWT, role admin)'
           },
           fbCapi: {
             sendEvent: 'POST /api/fb/capi',
@@ -79,6 +84,14 @@ export class AppController {
             updatePixel: 'PUT /api/fb/pixels/:id',
             deletePixel: 'DELETE /api/fb/pixels/:id',
             getLogs: 'GET /api/fb/logs'
+          },
+          googleCapi: {
+            streams: 'CRUD /api/google/streams',
+            collect: 'POST /api/google/mp/collect (GA4 Measurement Protocol)',
+            getLogs: 'GET /api/google/logs (JWT admin)',
+          },
+          telegram: {
+            note: 'Long polling if TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_IDS are set'
           },
           swagger: 'GET /api (OpenAPI docs)'
         },

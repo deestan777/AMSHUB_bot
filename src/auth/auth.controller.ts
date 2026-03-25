@@ -3,6 +3,8 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger"
 import { AuthService } from "./auth.service"
 import { RegisterDto } from "./dto/register.dto"
 import { LoginDto } from "./dto/login.dto"
+import { TelegramAuthDto } from "./dto/telegram-auth.dto"
+import { RefreshTokenDto } from "./dto/refresh-token.dto"
 import { JwtAuthGuard } from "./guards/jwt-auth.guard"
 
 @ApiTags("auth")
@@ -20,6 +22,28 @@ export class AuthController {
   @ApiOperation({ summary: 'Login user' })
   async login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
+  }
+
+  @Post("telegram")
+  @ApiOperation({
+    summary: "Login via Telegram Login Widget (перевірка hash на сервері)",
+  })
+  async loginTelegram(@Body() dto: TelegramAuthDto) {
+    return this.authService.loginWithTelegram(dto);
+  }
+
+  @Post('refresh')
+  @ApiOperation({ summary: 'Refresh access token' })
+  async refresh(@Body() refreshTokenDto: RefreshTokenDto) {
+    return this.authService.refreshToken(refreshTokenDto.refreshToken);
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Logout user' })
+  async logout(@Request() req) {
+    return this.authService.logout(req.user.userId);
   }
 
   @Get('profile')

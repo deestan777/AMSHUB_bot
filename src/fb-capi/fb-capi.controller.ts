@@ -8,59 +8,128 @@ import {
   Param,
   Query,
   Req,
-} from '@nestjs/common'
-import { FbCapiService } from './fb-capi.service'
-import { CreatePixelDto } from './dto/create-pixel.dto'
-import { UpdatePixelDto } from './dto/update-pixel.dto'
-import { CapiEventDto } from './dto/capi-event.dto'
-import { RecapiEventDto } from './dto/recapi-event.dto'
-import { Request } from 'express'
+  UseGuards,
+  UnauthorizedException,
+} from "@nestjs/common"
+import { ApiBearerAuth, ApiTags } from "@nestjs/swagger"
+import { FbCapiService } from "./fb-capi.service"
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard"
+import { RolesGuard } from "../auth/guards/roles.guard"
+import { Roles } from "../auth/decorators/roles.decorator"
+import { UserRole } from "../users/entities/user.entity"
 
-@Controller('api/fb')
+function parseAdminOwnerQuery(
+  role: UserRole | string,
+  ownerId?: string,
+  unassigned?: string,
+): { ownerId?: number; unassigned?: boolean } | undefined {
+  if (role !== UserRole.ADMIN) {
+    return undefined
+  }
+  if (unassigned === "1") {
+    return { unassigned: true }
+  }
+  if (ownerId !== undefined && ownerId !== "") {
+    const n = parseInt(ownerId, 10)
+    if (!Number.isNaN(n)) {
+      return { ownerId: n }
+    }
+  }
+  return undefined
+}
+import { CreatePixelDto } from "./dto/create-pixel.dto"
+import { UpdatePixelDto } from "./dto/update-pixel.dto"
+import { CapiEventDto } from "./dto/capi-event.dto"
+import { RecapiEventDto } from "./dto/recapi-event.dto"
+import { Request } from "express"
+import { JwtRequestUser } from "../auth/jwt-request-user"
+import { scopeFromJwtUser } from "../common/data-scope"
+
+function jwtActor(req: Request): JwtRequestUser {
+  const u = req.user as JwtRequestUser
+  if (!u || typeof u.userId !== "number") {
+    throw new UnauthorizedException()
+  }
+  return u
+}
+
+@ApiTags("fb-capi")
+@Controller("api/fb")
 export class FbCapiController {
   constructor(private readonly fbCapiService: FbCapiService) {}
 
-  // Pixel Management Endpoints
-  @Post('pixels')
-  async createPixel(@Body() createPixelDto: CreatePixelDto) {
-    return await this.fbCapiService.createPixel(createPixelDto)
+  @Post("pixels")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async createPixel(@Body() createPixelDto: CreatePixelDto, @Req() req: Request) {
+    const a = jwtActor(req)
+    return await this.fbCapiService.createPixel(createPixelDto, a.userId)
   }
 
-  @Get('pixels')
-  async getAllPixels() {
-    return await this.fbCapiService.findAllPixels()
-  }
-
-  @Get('pixels/:id')
-  async getPixel(@Param('id') id: string) {
-    return await this.fbCapiService.findOnePixel(+id)
-  }
-
-  @Put('pixels/:id')
-  async updatePixel(
-    @Param('id') id: string,
-    @Body() updatePixelDto: UpdatePixelDto,
+  @Get("pixels")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async getAllPixels(
+    @Req() req: Request,
+    @Query("ownerId") ownerId?: string,
+    @Query("unassigned") unassigned?: string,
   ) {
-    return await this.fbCapiService.updatePixel(+id, updatePixelDto)
+    const a = jwtActor(req)
+    const adminFilter = parseAdminOwnerQuery(a.role, ownerId, unassigned)
+    return await this.fbCapiService.findAllPixels(
+      scopeFromJwtUser(a),
+      adminFilter,
+    )
   }
 
-  @Delete('pixels/:id')
-  async deletePixel(@Param('id') id: string) {
-    await this.fbCapiService.deletePixel(+id)
+  @Get("pixels/:id")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async getPixel(@Param("id") id: string, @Req() req: Request) {
+    const a = jwtActor(req)
+    return await this.fbCapiService.findOnePixel(+id, scopeFromJwtUser(a))
+  }
+
+  @Put("pixels/:id")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async updatePixel(
+    @Param("id") id: string,
+    @Body() updatePixelDto: UpdatePixelDto,
+    @Req() req: Request,
+  ) {
+    const a = jwtActor(req)
+    return await this.fbCapiService.updatePixel(
+      +id,
+      updatePixelDto,
+      scopeFromJwtUser(a),
+    )
+  }
+
+  @Delete("pixels/:id")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async deletePixel(@Param("id") id: string, @Req() req: Request) {
+    const a = jwtActor(req)
+    await this.fbCapiService.deletePixel(+id, scopeFromJwtUser(a))
     return { success: true }
   }
 
-  // CAPI Event Endpoints
-  @Post('capi')
+  @Post("capi")
   async sendCapiEvent(
     @Body() capiEventDto: CapiEventDto,
     @Req() request: Request,
   ) {
     const clientIp =
-      (request.headers['x-forwarded-for'] as string)?.split(',')[0] ||
+      (request.headers["x-forwarded-for"] as string)?.split(",")[0] ||
       request.socket.remoteAddress ||
-      ''
-    const userAgent = request.headers['user-agent'] || ''
+      ""
+    const userAgent = request.headers["user-agent"] || ""
 
     return await this.fbCapiService.processCapiEvent(
       capiEventDto,
@@ -69,28 +138,25 @@ export class FbCapiController {
     )
   }
 
-  @Post('recapi')
-  async reuseCapiEvent(
-    @Body() body: RecapiEventDto,
-  ) {
+  @Post("recapi")
+  async reuseCapiEvent(@Body() body: RecapiEventDto) {
     const updates: any = {}
-    
+
     if (body.val !== undefined && body.cur) {
       updates.value = body.val
       updates.currency = body.cur
     }
-    
+
     if (body.evid) {
       updates.event_id = body.evid
     }
-    
-    // User data updates
+
     const userData: any = {}
     if (body.fn) userData.fn = body.fn
     if (body.ln) userData.ln = body.ln
     if (body.em) userData.em = body.em
     if (body.ph) userData.ph = body.ph
-    
+
     if (Object.keys(userData).length > 0) {
       updates.user_data = userData
     }
@@ -102,36 +168,52 @@ export class FbCapiController {
     )
   }
 
-  // Logs Retrieval
-  @Get('logs')
+  @Get("logs")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
   async getLogs(
-    @Query('pixel_id') pixel_id?: string,
-    @Query('event_name') event_name?: string,
-    @Query('click_id') click_id?: string,
-    @Query('limit') limit?: string,
+    @Req() req: Request,
+    @Query("pixel_id") pixel_id?: string,
+    @Query("event_name") event_name?: string,
+    @Query("click_id") click_id?: string,
+    @Query("limit") limit?: string,
+    @Query("ownerId") ownerId?: string,
+    @Query("unassigned") unassigned?: string,
   ) {
-    return await this.fbCapiService.findAllLogs({
-      pixel_id,
-      event_name,
-      click_id,
-      limit: limit ? +limit : 100,
-    })
+    const a = jwtActor(req)
+    const adminFilter = parseAdminOwnerQuery(a.role, ownerId, unassigned)
+    return await this.fbCapiService.findAllLogs(
+      {
+        pixel_id,
+        event_name,
+        click_id,
+        limit: limit ? +limit : 100,
+        ...(adminFilter?.unassigned ? { unassigned: true } : {}),
+        ...(adminFilter?.ownerId !== undefined
+          ? { ownerId: adminFilter.ownerId }
+          : {}),
+      },
+      scopeFromJwtUser(a),
+    )
   }
 
-  @Post('logs/archive')
-  async archiveLogs(
-    @Body() body: { days?: number; force?: boolean },
-  ) {
+  @Post("logs/archive")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth("JWT-auth")
+  async archiveLogs(@Body() body: { days?: number; force?: boolean }) {
     return await this.fbCapiService.archiveOldLogs(
       body.days || 30,
       body.force || false,
     )
   }
 
-  @Delete('logs/old')
-  async removeOldLogs(
-    @Query('days') days?: string,
-  ) {
+  @Delete("logs/old")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth("JWT-auth")
+  async removeOldLogs(@Query("days") days?: string) {
     return await this.fbCapiService.removeOldLogs(days ? +days : 7)
   }
 }

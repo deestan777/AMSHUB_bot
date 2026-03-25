@@ -31,6 +31,9 @@ export class FbLogArchive {
   @Column({ type: 'jsonb', nullable: true })
   fb_response_body: any
 
+  @Column({ name: 'owner_id', type: 'int', nullable: true })
+  ownerId: number | null
+
   @Column({ type: 'timestamp' })
   created_at: Date
 
