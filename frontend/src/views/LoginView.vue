@@ -127,9 +127,54 @@ watch(showTelegram, async (open) => {
   el.innerHTML = ""
 
   window.onTelegramAuth = async (user) => {
+    // #region agent log
+    fetch(
+      "http://127.0.0.1:7932/ingest/62c69b65-781f-4096-9acb-706ba4eba44f",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Debug-Session-Id": "dddf25",
+        },
+        body: JSON.stringify({
+          sessionId: "dddf25",
+          location: "LoginView.vue:onTelegramAuth",
+          message: "Telegram widget callback invoked",
+          data: {
+            hasUser: !!user,
+            payloadKeys: Object.keys(buildPayload(user || {})).length,
+            hasBotName: !!botName,
+          },
+          timestamp: Date.now(),
+        }),
+      },
+    ).catch(() => {})
+    // #endregion
     err.value = ""
     try {
       const { data } = await api.post("/auth/telegram", buildPayload(user))
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7932/ingest/62c69b65-781f-4096-9acb-706ba4eba44f",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "dddf25",
+          },
+          body: JSON.stringify({
+            sessionId: "dddf25",
+            location: "LoginView.vue:onTelegramAuth",
+            message: "Telegram backend login succeeded",
+            data: {
+              role: data?.user?.role,
+              hasAccessToken: !!data?.access_token,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {})
+      // #endregion
       auth.setSession(data)
       router.push({ name: "dashboard" })
     } catch (e) {
@@ -137,6 +182,28 @@ watch(showTelegram, async (open) => {
         e.response?.data?.message ||
         e.message ||
         "Помилка входу через Telegram"
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7932/ingest/62c69b65-781f-4096-9acb-706ba4eba44f",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "dddf25",
+          },
+          body: JSON.stringify({
+            sessionId: "dddf25",
+            location: "LoginView.vue:onTelegramAuth",
+            message: "Telegram backend login failed",
+            data: {
+              status: e?.response?.status,
+              hasErrorMessage: !!(e?.response?.data?.message || e?.message),
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {})
+      // #endregion
     }
   }
 

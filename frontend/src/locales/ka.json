@@ -80,7 +80,16 @@
     "google": "Google GA4",
     "googleHint": "სტრიმები და MP ლოგები",
     "foot": "დეტალები ზედა ჩანართებში.",
-    "liveChat": "ლაივ ჩატი"
+    "liveChat": "ლაივ ჩატი",
+    "worldMap": "ლიდები რუკაზე",
+    "worldMapLead": "მეტი ლიდი — უფრო ნათელი წერტილი.",
+    "worldMapHint": "სქემატური პროექცია",
+    "mapLeads": "ლიდი",
+    "mapOther": "სხვა",
+    "mapTrafficFbOnly": "მხოლოდ Facebook-სტილი",
+    "mapTrafficGoogleOnly": "მხოლოდ Google-სტილი",
+    "mapTrafficBoth": "Facebook და Google",
+    "mapRecent": "ბოლო ჩანაწერები"
   },
   "leads": {
     "title": "ლიდები",
@@ -108,7 +117,21 @@
     "langTitle": "ენა",
     "landLangTitle": "ლენდინგის ენა",
     "total": "სულ",
-    "perPage": "გვერდზე"
+    "perPage": "გვერდზე",
+    "trafficFilter": "ტრაფიკი",
+    "trafficAll": "ყველა წყარო",
+    "trafficFacebook": "Facebook",
+    "trafficGoogle": "Google",
+    "trafficNoSource": "წყაროს გარეშე",
+    "filterDomain": "დომენი (ქვესტრიქი)",
+    "filterDomainPh": "example.com",
+    "filterDateFrom": "შექმნილი — დან (UTC)",
+    "filterDateTo": "შექმნილი — მდე (UTC)",
+    "filterGeo": "გეო ქვეყნები",
+    "filterLangCountry": "ქვეყანა ენით",
+    "filterPhoneCountry": "ქვეყანა ტელეფონით",
+    "filterIsoHint": "UA, PL",
+    "clearAdvFilters": "ფილტრების გასუფთავება"
   },
   "leadStatus": {
     "new": "ახალი",
@@ -128,6 +151,7 @@
     "colEmail": "Email",
     "colName": "სახელი",
     "colRole": "როლი",
+    "colChannels": "არხები",
     "colLeadsApi": "ლიდები (API)",
     "colCreated": "შექმნილია",
     "copyKey": "კოპირება",
@@ -160,11 +184,18 @@
     "copyFailed": "კოპირება ვერ მოხერხდა",
     "keyUpdated": "გასაღები განახლდა",
     "confirmDelete": "წავშალოთ მომხმარებელი {email}?",
-    "regenKeyConfirm": "ახალი API გასაღები {email}-სთვის? ძველი აღარ მიიღებს ლიდებს ლენდინგებიდან."
+    "regenKeyConfirm": "ახალი API გასაღები {email}-სთვის? ძველი აღარ მიიღებს ლიდებს ლენდინგებიდან.",
+    "buyerChannels": "ტრაფიკის არხები (ბაიერის ინტერფეისი)",
+    "channelFacebook": "Facebook",
+    "channelGoogle": "Google / GA4",
+    "channelNoSource": "ლიდები FB/Google-ის გარეშე",
+    "channelNoSourceShort": "სხვა",
+    "channelsNeedOne": "ჩართეთ მინიმუმ ერთი: Facebook, Google ან ლიდები ნათელი წყაროს გარეშე."
   },
   "profile": {
     "title": "ჩემი პროფილი",
     "lead": "სახელი, email, პაროლი და ავატარი.",
+    "leadExtended": "ანგარიში, საჯარო პროფილი, Telegram და ინტეგრაციები.",
     "email": "Email",
     "name": "სახელი",
     "passwordHint": "ახალი პაროლი (ცარიელი = არ შეიცვალოს)",

@@ -29,6 +29,21 @@
               />
             </label>
           </template>
+          <label class="inline">
+            <span>{{ t("leads.trafficFilter") }}</span>
+            <select
+              class="ctl-select"
+              :value="trafficFromRoute"
+              @change="onTrafficFilter($event.target.value)"
+            >
+              <option value="">{{ t("leads.trafficAll") }}</option>
+              <option value="facebook">{{ t("leads.trafficFacebook") }}</option>
+              <option value="google">{{ t("leads.trafficGoogle") }}</option>
+              <option v-if="auth.buyerNoSourceEnabled" value="nosource">
+                {{ t("leads.trafficNoSource") }}
+              </option>
+            </select>
+          </label>
           <button
             type="button"
             class="btn primary ams-btn-anim"
@@ -46,6 +61,56 @@
             {{ t("leads.exportCsv") }}
           </button>
           <span v-if="isFetching" class="muted anim-pulse">{{ t("common.loading") }}</span>
+        </div>
+
+        <div class="toolbar filters-secondary">
+          <label class="inline grow">
+            <span>{{ t("leads.filterDomain") }}</span>
+            <input
+              v-model="advDomainInput"
+              type="text"
+              class="search-inp"
+              :placeholder="t('leads.filterDomainPh')"
+            />
+          </label>
+          <label class="inline">
+            <span>{{ t("leads.filterDateFrom") }}</span>
+            <input v-model="advDateFromInput" type="date" class="ctl-select" />
+          </label>
+          <label class="inline">
+            <span>{{ t("leads.filterDateTo") }}</span>
+            <input v-model="advDateToInput" type="date" class="ctl-select" />
+          </label>
+          <label class="inline">
+            <span>{{ t("leads.filterGeo") }}</span>
+            <input
+              v-model="advGeoInput"
+              type="text"
+              class="ctl-select"
+              :placeholder="t('leads.filterIsoHint')"
+            />
+          </label>
+          <label class="inline">
+            <span>{{ t("leads.filterLangCountry") }}</span>
+            <input
+              v-model="advLangCountryInput"
+              type="text"
+              class="ctl-select"
+              :placeholder="t('leads.filterIsoHint')"
+            />
+          </label>
+          <label class="inline">
+            <span>{{ t("leads.filterPhoneCountry") }}</span>
+            <input
+              v-model="advPhoneCountryInput"
+              type="text"
+              class="ctl-select"
+              :placeholder="t('leads.filterIsoHint')"
+            />
+          </label>
+          <button type="button" class="btn ghost ams-btn-anim" @click="clearAdvFilters">
+            {{ t("leads.clearAdvFilters") }}
+          </button>
         </div>
 
         <div v-if="total != null" class="pager-top muted">
@@ -248,7 +313,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from "vue"
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query"
 import { useI18n } from "vue-i18n"
@@ -279,13 +344,121 @@ const editRow = ref(null)
 const editStatus = ref("new")
 const editNotes = ref("")
 
+const trafficFromRoute = computed(() => {
+  const tr = route.query.traffic
+  if (tr === "facebook" || tr === "google") return tr
+  if (tr === "nosource" && auth.buyerNoSourceEnabled) return tr
+  return ""
+})
+
+const advDomainInput = ref("")
+const advDateFromInput = ref("")
+const advDateToInput = ref("")
+const advGeoInput = ref("")
+const advLangCountryInput = ref("")
+const advPhoneCountryInput = ref("")
+
+function syncAdvFromRoute() {
+  advDomainInput.value = route.query.domain ? String(route.query.domain) : ""
+  advDateFromInput.value = route.query.dateFrom ? String(route.query.dateFrom) : ""
+  advDateToInput.value = route.query.dateTo ? String(route.query.dateTo) : ""
+  advGeoInput.value = route.query.geo ? String(route.query.geo) : ""
+  advLangCountryInput.value = route.query.langCountry ? String(route.query.langCountry) : ""
+  advPhoneCountryInput.value = route.query.phoneCountry
+    ? String(route.query.phoneCountry)
+    : ""
+}
+
+function flushAdvFilters() {
+  const q = { ...route.query }
+  const setOrDel = (key, val) => {
+    const t = (val || "").trim()
+    if (t) q[key] = t
+    else delete q[key]
+  }
+  setOrDel("domain", advDomainInput.value)
+  setOrDel("dateFrom", advDateFromInput.value)
+  setOrDel("dateTo", advDateToInput.value)
+  setOrDel("geo", advGeoInput.value)
+  setOrDel("langCountry", advLangCountryInput.value)
+  setOrDel("phoneCountry", advPhoneCountryInput.value)
+  page.value = 1
+  router.replace({ name: "leads", query: q })
+}
+
+function clearAdvFilters() {
+  advDomainInput.value = ""
+  advDateFromInput.value = ""
+  advDateToInput.value = ""
+  advGeoInput.value = ""
+  advLangCountryInput.value = ""
+  advPhoneCountryInput.value = ""
+  const q = { ...route.query }
+  delete q.domain
+  delete q.dateFrom
+  delete q.dateTo
+  delete q.geo
+  delete q.langCountry
+  delete q.phoneCountry
+  page.value = 1
+  router.replace({ name: "leads", query: q })
+}
+
+/** Щоб watch не робив router.replace під час першого sync з URL */
+const skipAdvFlush = ref(true)
+
+let advTextDebounce = null
+watch(
+  [advDomainInput, advGeoInput, advLangCountryInput, advPhoneCountryInput],
+  () => {
+    if (skipAdvFlush.value) return
+    clearTimeout(advTextDebounce)
+    advTextDebounce = setTimeout(() => flushAdvFilters(), 450)
+  },
+)
+
+watch([advDateFromInput, advDateToInput], () => {
+  if (skipAdvFlush.value) return
+  flushAdvFilters()
+})
+
+watch(
+  () => [
+    route.query.domain,
+    route.query.dateFrom,
+    route.query.dateTo,
+    route.query.geo,
+    route.query.langCountry,
+    route.query.phoneCountry,
+  ],
+  () => syncAdvFromRoute(),
+)
+
 const listParams = computed(() => {
   const p = { page: page.value, limit: limit.value }
   if (auth.isAdmin && route.query.unassigned === "1") p.unassigned = "1"
   else if (auth.isAdmin && route.query.ownerId) p.ownerId = String(route.query.ownerId)
   if (auth.isAdmin && searchQ.value.trim()) p.q = searchQ.value.trim()
+  const tr = route.query.traffic
+  if (tr === "facebook" || tr === "google") p.traffic = tr
+  else if (tr === "nosource" && auth.buyerNoSourceEnabled) p.traffic = tr
+  if (route.query.domain) p.domain = String(route.query.domain)
+  if (route.query.dateFrom) p.dateFrom = String(route.query.dateFrom)
+  if (route.query.dateTo) p.dateTo = String(route.query.dateTo)
+  if (route.query.geo) p.geo = String(route.query.geo)
+  if (route.query.langCountry) p.langCountry = String(route.query.langCountry)
+  if (route.query.phoneCountry) p.phoneCountry = String(route.query.phoneCountry)
   return p
 })
+
+function onTrafficFilter(v) {
+  const q = { ...route.query }
+  if (v === "facebook" || v === "google" || (v === "nosource" && auth.buyerNoSourceEnabled)) {
+    q.traffic = v
+  } else delete q.traffic
+  page.value = 1
+  router.replace({ name: "leads", query: q })
+}
 
 const buyersQuery = useQuery({
   queryKey: ["users", "buyers-list"],
@@ -337,7 +510,9 @@ function syncFilterFromRoute() {
 }
 
 function applyFilter() {
-  const q = {}
+  const q = { ...route.query }
+  delete q.unassigned
+  delete q.ownerId
   if (filterOwnerId.value === "__unassigned__") q.unassigned = "1"
   else if (filterOwnerId.value) q.ownerId = filterOwnerId.value
   router.replace({ name: "leads", query: q })
@@ -352,7 +527,10 @@ watch(searchInput, (v) => {
     page.value = 1
   }, 320)
 })
-onUnmounted(() => clearTimeout(searchDebounce))
+onUnmounted(() => {
+  clearTimeout(searchDebounce)
+  clearTimeout(advTextDebounce)
+})
 
 function openEdit(r) {
   editRow.value = r
@@ -447,6 +625,10 @@ watch(
 
 onMounted(() => {
   syncFilterFromRoute()
+  syncAdvFromRoute()
+  nextTick(() => {
+    skipAdvFlush.value = false
+  })
 })
 </script>
 
@@ -487,6 +669,11 @@ onMounted(() => {
   gap: 0.75rem;
   align-items: flex-end;
   margin-bottom: 1rem;
+}
+.toolbar.filters-secondary {
+  padding-top: 0.5rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--ams-border);
 }
 .inline {
   display: flex;

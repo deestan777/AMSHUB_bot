@@ -16,7 +16,15 @@ async function bootstrap() {
     credentials: true,
   })
 
-  app.useStaticAssets(join(__dirname, "..", "public"))
+  const publicRoot = join(__dirname, "..", "public")
+  app.useStaticAssets(publicRoot, {
+    setHeaders(res, filePath) {
+      const normalized = filePath.replace(/\\/g, "/")
+      if (normalized.endsWith("/index.html")) {
+        res.setHeader("Cache-Control", "no-store")
+      }
+    },
+  })
 
   // Global validation
   app.useGlobalPipes(

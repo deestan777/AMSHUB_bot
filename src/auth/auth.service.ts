@@ -13,14 +13,30 @@ import {
   parseTelegramAdminIdsFromEnv,
   isTelegramAuthDateFresh,
 } from "./telegram-widget.util";
+import { UsersService } from "../users/users.service";
 
 @Injectable()
 export class AuthService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
-    private readonly jwtService: JwtService
+    private readonly jwtService: JwtService,
+    private readonly usersService: UsersService,
   ) {}
+
+  private authUserJson(user: User) {
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      avatarUrl: user.avatarUrl ?? null,
+      telegramId: user.telegramId ?? undefined,
+      buyerFbEnabled: user.buyerFbEnabled,
+      buyerGoogleEnabled: user.buyerGoogleEnabled,
+      buyerNoSourceEnabled: user.buyerNoSourceEnabled !== false,
+    }
+  }
 
   async generateTokens(user: User) {
     const payload = { 
@@ -64,13 +80,7 @@ export class AuthService {
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        avatarUrl: user.avatarUrl ?? null,
-      },
+      user: this.authUserJson(user),
     };
   }
 
@@ -145,14 +155,7 @@ export class AuthService {
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        telegramId: user.telegramId,
-        avatarUrl: user.avatarUrl ?? null,
-      },
+      user: this.authUserJson(user),
     };
   }
 
@@ -174,13 +177,7 @@ export class AuthService {
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        avatarUrl: user.avatarUrl ?? null,
-      },
+      user: this.authUserJson(user),
     };
   }
 
@@ -230,5 +227,13 @@ export class AuthService {
     }
     const { password, refreshToken, ...result } = user;
     return result;
+  }
+
+  async touchLastSeen(userId: number): Promise<void> {
+    try {
+      await this.usersService.touchLastSeen(userId);
+    } catch {
+      /* ignore */
+    }
   }
 }

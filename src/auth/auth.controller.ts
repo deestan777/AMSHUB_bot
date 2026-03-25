@@ -51,6 +51,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current user profile' })
   async getProfile(@Request() req) {
+    void this.authService.touchLastSeen(req.user.userId);
     return this.authService.getUserById(req.user.userId);
   }
 }

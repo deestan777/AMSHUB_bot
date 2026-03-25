@@ -373,14 +373,16 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  color: var(--ams-text);
 }
 .title {
   margin: 0;
   font-size: 1.35rem;
   font-weight: 600;
+  color: var(--ams-text);
 }
 .lead {
-  color: #8b98a5;
+  color: var(--ams-muted);
   margin: 0;
   font-size: 0.95rem;
 }
@@ -390,21 +392,22 @@ onUnmounted(() => clearTimeout(logReloadTimer))
 .filter-text {
   margin: 0;
   font-size: 0.9rem;
-  color: #c4cfda;
+  color: var(--ams-text);
 }
 .link-reset {
-  color: #1d9bf0;
+  color: var(--ams-accent);
   margin-left: 0.35rem;
 }
 .panel {
-  background: #16181c;
-  border: 1px solid #2f3336;
-  border-radius: 10px;
+  background: var(--ams-panel);
+  border: 1px solid var(--ams-border);
+  border-radius: var(--ams-radius);
   padding: 1rem 1.25rem;
 }
 .panel h3 {
   margin: 0 0 1rem;
   font-size: 1.05rem;
+  color: var(--ams-text);
 }
 .form-row {
   display: flex;
@@ -417,15 +420,15 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   flex-direction: column;
   gap: 0.35rem;
   font-size: 0.85rem;
-  color: #8b98a5;
+  color: var(--ams-muted);
 }
 .form-row input {
   min-width: 200px;
   padding: 0.5rem 0.65rem;
   border-radius: 8px;
-  border: 1px solid #38444d;
-  background: #0f1419;
-  color: #e7e9ea;
+  border: 1px solid var(--ams-border);
+  background: var(--ams-bg);
+  color: var(--ams-text);
 }
 .filters {
   display: flex;
@@ -439,15 +442,15 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   flex-direction: column;
   gap: 0.35rem;
   font-size: 0.85rem;
-  color: #8b98a5;
+  color: var(--ams-muted);
 }
 .filters input,
 .filters select {
   padding: 0.45rem 0.6rem;
   border-radius: 8px;
-  border: 1px solid #38444d;
-  background: #0f1419;
-  color: #e7e9ea;
+  border: 1px solid var(--ams-border);
+  background: var(--ams-bg);
+  color: var(--ams-text);
   min-width: 140px;
 }
 .table-wrap {
@@ -462,10 +465,12 @@ onUnmounted(() => clearTimeout(logReloadTimer))
 .table td {
   text-align: left;
   padding: 0.5rem 0.6rem;
-  border-bottom: 1px solid #2f3336;
+  border-bottom: 1px solid var(--ams-border);
+  color: var(--ams-text);
+  vertical-align: top;
 }
 .table th {
-  color: #8b98a5;
+  color: var(--ams-muted);
   font-weight: 500;
 }
 .table.compact td {
@@ -481,26 +486,29 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   gap: 0.35rem;
 }
 .extra-row td {
-  background: #0f1216;
+  background: color-mix(in srgb, var(--ams-bg) 88%, var(--ams-panel));
 }
 .sub {
   margin: 0.5rem 0 0.25rem;
   font-size: 0.8rem;
-  color: #8b98a5;
+  color: var(--ams-muted);
 }
 .json {
   margin: 0 0 0.75rem;
   padding: 0.65rem;
   font-size: 0.75rem;
   overflow-x: auto;
-  color: #c4cfda;
+  color: var(--ams-text);
+  background: var(--ams-bg);
+  border: 1px solid var(--ams-border);
+  border-radius: 8px;
   max-height: 220px;
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
 }
 .muted {
-  color: #8b98a5;
+  color: var(--ams-muted);
   font-size: 0.9rem;
 }
 .banner {
@@ -509,13 +517,13 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   font-size: 0.9rem;
 }
 .banner.ok {
-  background: rgba(0, 186, 124, 0.12);
-  border: 1px solid rgba(0, 186, 124, 0.35);
+  background: color-mix(in srgb, #00ba7c 14%, var(--ams-panel));
+  border: 1px solid color-mix(in srgb, #00ba7c 35%, var(--ams-border));
   color: #00ba7c;
 }
 .banner.error {
-  background: rgba(244, 33, 46, 0.12);
-  border: 1px solid rgba(244, 33, 46, 0.35);
+  background: color-mix(in srgb, #f4212e 12%, var(--ams-panel));
+  border: 1px solid color-mix(in srgb, #f4212e 35%, var(--ams-border));
   color: #f4212e;
 }
 .btn {
@@ -530,28 +538,30 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   cursor: not-allowed;
 }
 .btn.primary {
-  background: #1d9bf0;
+  background: var(--ams-accent);
   color: #fff;
 }
 .btn.ghost {
   background: transparent;
-  color: #8b98a5;
-  border: 1px solid #38444d;
+  color: var(--ams-accent);
+  border: 1px solid var(--ams-border);
 }
 .btn.tiny {
   padding: 0.25rem 0.5rem;
   font-size: 0.78rem;
-  background: #2f3336;
-  color: #e7e9ea;
+  background: color-mix(in srgb, var(--ams-text) 10%, var(--ams-panel));
+  color: var(--ams-text);
+  border: 1px solid var(--ams-border);
 }
 .btn.tiny.danger {
-  background: rgba(244, 33, 46, 0.15);
+  background: color-mix(in srgb, #f4212e 14%, var(--ams-panel));
   color: #f4212e;
+  border: 1px solid color-mix(in srgb, #f4212e 30%, var(--ams-border));
 }
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -559,15 +569,17 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   padding: 1rem;
 }
 .modal {
-  background: #16181c;
-  border: 1px solid #2f3336;
+  background: var(--ams-panel);
+  border: 1px solid var(--ams-border);
   border-radius: 12px;
   padding: 1.25rem;
   width: 100%;
   max-width: 440px;
+  color: var(--ams-text);
 }
 .modal h4 {
   margin: 0 0 1rem;
+  color: var(--ams-text);
 }
 .modal label {
   display: flex;
@@ -575,14 +587,14 @@ onUnmounted(() => clearTimeout(logReloadTimer))
   gap: 0.35rem;
   margin-bottom: 0.85rem;
   font-size: 0.85rem;
-  color: #8b98a5;
+  color: var(--ams-muted);
 }
 .modal input {
   padding: 0.5rem 0.65rem;
   border-radius: 8px;
-  border: 1px solid #38444d;
-  background: #0f1419;
-  color: #e7e9ea;
+  border: 1px solid var(--ams-border);
+  background: var(--ams-bg);
+  color: var(--ams-text);
 }
 .modal-actions {
   display: flex;

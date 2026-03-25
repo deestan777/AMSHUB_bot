@@ -13,7 +13,7 @@ import {
 } from "@nestjs/common"
 import { ApiTags, ApiBearerAuth } from "@nestjs/swagger"
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler"
-import { LeadsService } from "./leads.service"
+import { LeadsService, parseLeadListAdvancedFilters } from "./leads.service"
 import { CreateLandingLeadDto } from "./dto/create-landing-lead.dto"
 import { UpdateLeadDto } from "./dto/update-lead.dto"
 import { LeadListQueryDto } from "./dto/lead-list-query.dto"
@@ -23,7 +23,7 @@ import { RolesGuard } from "../auth/guards/roles.guard"
 import { Roles } from "../auth/decorators/roles.decorator"
 import { UserRole } from "../users/entities/user.entity"
 import { JwtRequestUser } from "../auth/jwt-request-user"
-import { UnauthorizedException } from "@nestjs/common"
+import { UnauthorizedException, BadRequestException } from "@nestjs/common"
 import { scopeFromJwtUser } from "../common/data-scope"
 
 function jwtActor(req: Request): JwtRequestUser {
@@ -63,9 +63,9 @@ export class LeadsController {
   async exportCsv(
     @Req() req: Request,
     @Res({ passthrough: false }) res: Response,
+    @Query() listQuery: LeadListQueryDto,
     @Query("ownerId") ownerId?: string,
     @Query("unassigned") unassigned?: string,
-    @Query("q") q?: string,
   ) {
     const a = jwtActor(req)
     const scope = scopeFromJwtUser(a)
@@ -82,7 +82,16 @@ export class LeadsController {
         filter = { ownerId: n }
       }
     }
-    const csv = await this.leadsService.buildCsvForScope(scope, filter, q)
+    const searchQ =
+      a.role === UserRole.ADMIN ? listQuery.q?.trim() || undefined : undefined
+    const advanced = parseLeadListAdvancedFilters(listQuery)
+    const csv = await this.leadsService.buildCsvForScope(
+      scope,
+      filter,
+      searchQ,
+      listQuery.traffic,
+      advanced,
+    )
     const bom = "\ufeff"
     res.setHeader("Content-Type", "text/csv; charset=utf-8")
     res.setHeader(
@@ -90,6 +99,28 @@ export class LeadsController {
       'attachment; filename="leads-export.csv"',
     )
     res.send(bom + csv)
+  }
+
+  @Get("geo-stats")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async geoStats(@Req() req: Request) {
+    const a = jwtActor(req)
+    return this.leadsService.getGeoStatsForScope(scopeFromJwtUser(a))
+  }
+
+  @Get("geo-stats/detail")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.BUYER)
+  @ApiBearerAuth("JWT-auth")
+  async geoDetail(@Req() req: Request, @Query("country") country: string) {
+    const c = (country || "").trim().toUpperCase()
+    if (!/^[A-Z]{2}$/.test(c)) {
+      throw new BadRequestException("Query ?country= має бути ISO2 (напр. UA)")
+    }
+    const a = jwtActor(req)
+    return this.leadsService.getGeoDetailForScope(scopeFromJwtUser(a), c)
   }
 
   @Get()
@@ -121,12 +152,15 @@ export class LeadsController {
     const limit = query.limit ?? 25
     const searchQ =
       a.role === UserRole.ADMIN ? query.q?.trim() || undefined : undefined
+    const advanced = parseLeadListAdvancedFilters(query)
     return this.leadsService.findPageForScope(
       scope,
       filter,
       page,
       limit,
       searchQ,
+      query.traffic,
+      advanced,
     )
   }
 

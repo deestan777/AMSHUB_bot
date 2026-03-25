@@ -9,6 +9,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common"
+import { UserRole } from "../users/entities/user.entity"
 import { FileInterceptor } from "@nestjs/platform-express"
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from "@nestjs/swagger"
 import { diskStorage } from "multer"
@@ -37,6 +38,16 @@ export class ProfileController {
   @ApiOperation({ summary: "Оновити власний профіль (ім’я, email, пароль)" })
   async update(@Req() req: { user: { userId: number } }, @Body() dto: UpdateMeDto) {
     return this.usersService.updateSelf(req.user.userId, dto)
+  }
+
+  @Post("regenerate-leads-key")
+  @ApiOperation({ summary: "Новий x-api-key для POST /leads (лише buyer)" })
+  async regenerateLeadsKey(@Req() req: { user: { userId: number } }) {
+    const u = await this.usersService.findById(req.user.userId)
+    if (u.role !== UserRole.BUYER) {
+      throw new BadRequestException("Доступно лише для баєра")
+    }
+    return this.usersService.regenerateLeadsApiKey(req.user.userId)
   }
 
   @Post("avatar")

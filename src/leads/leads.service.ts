@@ -6,7 +6,12 @@ import {
   BadRequestException,
 } from "@nestjs/common"
 import { InjectRepository } from "@nestjs/typeorm"
-import { Repository, IsNull, SelectQueryBuilder } from "typeorm"
+import {
+  Repository,
+  IsNull,
+  SelectQueryBuilder,
+  Brackets,
+} from "typeorm"
 import { ConfigService } from "@nestjs/config"
 import { Lead, LeadStatus } from "./entities/lead.entity"
 import { CreateLandingLeadDto } from "./dto/create-landing-lead.dto"
@@ -17,8 +22,37 @@ import { UserRole } from "../users/entities/user.entity"
 import {
   buildLeadDisplayInfo,
   type LeadDisplayInfo,
+  buildSqlLangFieldToIso2,
+  PHONE_PREFIX_TO_ISO2,
+  utmSourceToIconKey,
 } from "../common/lead-display"
 import { UpdateLeadDto } from "./dto/update-lead.dto"
+import { LeadListQueryDto } from "./dto/lead-list-query.dto"
+
+/** Умова «схоже на Facebook» за UTM/affc у additionalData */
+const LEAD_TRAFFIC_FB_SQL = `(
+        LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE '%facebook%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE 'fb%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE '%meta%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmPlatform','')) LIKE '%fb%'
+        OR LOWER(TRIM(COALESCE(lead."additionalData"->>'utmSource',''))) IN ('fb','ig','instagram')
+        OR LOWER(COALESCE(lead."additionalData"->>'utmCampaign','')) LIKE '%facebook%'
+        OR LOWER(COALESCE(lead."additionalData"->>'affc','')) LIKE '%facebook%'
+        OR LOWER(COALESCE(lead."additionalData"->>'affc','')) LIKE '%fb%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmMedium','')) LIKE '%facebook%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmMedium','')) LIKE '%social%fb%'
+      )`
+
+const LEAD_TRAFFIC_GOOGLE_SQL = `(
+        LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE '%google%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE '%gclid%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE '%adwords%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE '%dv360%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmSource','')) LIKE '%googleads%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmCampaign','')) LIKE '%google%'
+        OR LOWER(COALESCE(lead."additionalData"->>'affc','')) LIKE '%google%'
+        OR LOWER(COALESCE(lead."additionalData"->>'utmMedium','')) LIKE '%cpc%'
+      )`
 
 export type LeadListRow = Lead & {
   buyerEmail?: string | null
@@ -30,6 +64,54 @@ export type PaginatedLeads = {
   total: number
   page: number
   limit: number
+}
+
+/** Додаткові фільтри списку лідів (домен, дати, гео / мова / телефон за ISO2) */
+export type LeadListAdvancedFilters = {
+  domain?: string
+  dateFrom?: string
+  dateTo?: string
+  geoCountries: string[]
+  langCountries: string[]
+  phoneCountries: string[]
+}
+
+export function parseLeadListAdvancedFilters(
+  q: Pick<
+    LeadListQueryDto,
+    "domain" | "dateFrom" | "dateTo" | "geo" | "langCountry" | "phoneCountry"
+  >,
+): LeadListAdvancedFilters {
+  const splitIso2 = (s: string | undefined): string[] => {
+    if (!s?.trim()) {
+      return []
+    }
+    return s
+      .split(/[,;\s]+/)
+      .map((x) => x.trim().toUpperCase())
+      .filter((x) => /^[A-Z]{2}$/.test(x))
+  }
+  return {
+    domain: q.domain?.trim() || undefined,
+    dateFrom: q.dateFrom?.trim() || undefined,
+    dateTo: q.dateTo?.trim() || undefined,
+    geoCountries: splitIso2(q.geo),
+    langCountries: splitIso2(q.langCountry),
+    phoneCountries: splitIso2(q.phoneCountry),
+  }
+}
+
+function phonePrefixesByIso(): Map<string, string[]> {
+  const m = new Map<string, string[]>()
+  for (const [pref, iso] of PHONE_PREFIX_TO_ISO2) {
+    const arr = m.get(iso) ?? []
+    arr.push(pref)
+    m.set(iso, arr)
+  }
+  for (const arr of m.values()) {
+    arr.sort((a, b) => b.length - a.length)
+  }
+  return m
 }
 
 @Injectable()
@@ -209,6 +291,13 @@ export class LeadsService {
     const ip = (dto.ip || "").trim() || clientIp
     const domain = this.extractDomain(dto.landingURL, dto.domain)
 
+    const additionalData = this.buildAdditionalData(dto)
+    const display = buildLeadDisplayInfo({
+      phone: norm.phone,
+      additionalData,
+    })
+    const countryIso2 = (display.geoCode || display.phoneCode || null)?.toUpperCase() ?? null
+
     const lead = this.leadsRepository.create({
       owner: ownerId ? { id: ownerId } : null,
       fullName,
@@ -216,7 +305,8 @@ export class LeadsService {
       phone: norm.phone,
       ipAddress: ip,
       domain,
-      additionalData: this.buildAdditionalData(dto),
+      additionalData,
+      countryIso2,
       status: LeadStatus.NEW,
       notes: null,
     })
@@ -244,11 +334,146 @@ export class LeadsService {
     return { id: saved.id, ok: true }
   }
 
+  private applyDomainFilter(qb: SelectQueryBuilder<Lead>, domain: string): void {
+    const d = domain.trim()
+    if (!d) {
+      return
+    }
+    const esc = d.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_")
+    qb.andWhere(`lead.domain ILIKE :leadDomain ESCAPE '\\'`, {
+      leadDomain: `%${esc}%`,
+    })
+  }
+
+  private applyDateRangeFilter(
+    qb: SelectQueryBuilder<Lead>,
+    dateFrom?: string,
+    dateTo?: string,
+  ): void {
+    if (dateFrom?.match(/^\d{4}-\d{2}-\d{2}$/)) {
+      qb.andWhere("lead.createdAt >= :leadDateFrom", {
+        leadDateFrom: new Date(`${dateFrom}T00:00:00.000Z`),
+      })
+    }
+    if (dateTo?.match(/^\d{4}-\d{2}-\d{2}$/)) {
+      qb.andWhere("lead.createdAt <= :leadDateTo", {
+        leadDateTo: new Date(`${dateTo}T23:59:59.999Z`),
+      })
+    }
+  }
+
+  private applyGeoCountryFilter(
+    qb: SelectQueryBuilder<Lead>,
+    codes: string[],
+  ): void {
+    if (!codes.length) {
+      return
+    }
+    qb.andWhere(
+      new Brackets((qb2) => {
+        for (const code of codes) {
+          if (!/^[A-Z]{2}$/.test(code)) {
+            continue
+          }
+          qb2.orWhere(
+            new Brackets((qb3) => {
+              qb3
+                .where(
+                  `UPPER(LEFT(BTRIM(COALESCE(lead."additionalData"->>'geo', '')), 2)) = '${code}'`,
+                )
+                .orWhere(
+                  `UPPER(BTRIM(COALESCE(lead."additionalData"->>'geo', ''))) = '${code}'`,
+                )
+                .orWhere(
+                  `UPPER(LEFT(BTRIM(COALESCE(lead."additionalData"->>'country', '')), 2)) = '${code}'`,
+                )
+                .orWhere(
+                  `UPPER(BTRIM(COALESCE(lead."additionalData"->>'country', ''))) = '${code}'`,
+                )
+            }),
+          )
+        }
+      }),
+    )
+  }
+
+  private applyLangCountryFilter(
+    qb: SelectQueryBuilder<Lead>,
+    codes: string[],
+  ): void {
+    if (!codes.length) {
+      return
+    }
+    const langPath = `lead."additionalData"->>'lang'`
+    const landPath = `lead."additionalData"->>'landingLang'`
+    const e1 = buildSqlLangFieldToIso2(langPath)
+    const e2 = buildSqlLangFieldToIso2(landPath)
+    qb.andWhere(
+      `(${e1} IN (:...leadLangCountriesA) OR ${e2} IN (:...leadLangCountriesB))`,
+      { leadLangCountriesA: codes, leadLangCountriesB: codes },
+    )
+  }
+
+  private applyPhoneCountryFilter(
+    qb: SelectQueryBuilder<Lead>,
+    codes: string[],
+  ): void {
+    if (!codes.length) {
+      return
+    }
+    const byIso = phonePrefixesByIso()
+    const parts: string[] = []
+    const params: Record<string, string> = {}
+    let i = 0
+    const digits = `REGEXP_REPLACE(COALESCE(lead.phone, ''), '[^0-9]', '', 'g')`
+    for (const iso of codes) {
+      if (!/^[A-Z]{2}$/.test(iso)) {
+        continue
+      }
+      const prefs = byIso.get(iso)
+      if (!prefs?.length) {
+        continue
+      }
+      for (const pref of prefs) {
+        const k = `leadPh${i++}`
+        parts.push(`${digits} LIKE :${k}`)
+        params[k] = `${pref}%`
+      }
+    }
+    if (parts.length) {
+      qb.andWhere(`(${parts.join(" OR ")})`, params)
+    }
+  }
+
+  private applyAdvancedFilters(
+    qb: SelectQueryBuilder<Lead>,
+    advanced?: LeadListAdvancedFilters,
+  ): void {
+    if (!advanced) {
+      return
+    }
+    if (advanced.domain) {
+      this.applyDomainFilter(qb, advanced.domain)
+    }
+    this.applyDateRangeFilter(qb, advanced.dateFrom, advanced.dateTo)
+    if (advanced.geoCountries.length) {
+      this.applyGeoCountryFilter(qb, advanced.geoCountries)
+    }
+    if (advanced.langCountries.length) {
+      this.applyLangCountryFilter(qb, advanced.langCountries)
+    }
+    if (advanced.phoneCountries.length) {
+      this.applyPhoneCountryFilter(qb, advanced.phoneCountries)
+    }
+  }
+
   private applyScopeFilters(
     qb: SelectQueryBuilder<Lead>,
     scope: DataScope,
     filters?: { ownerId?: number; unassigned?: boolean },
     searchQ?: string,
+    traffic?: string,
+    advanced?: LeadListAdvancedFilters,
   ): void {
     if (!scopeSeesAll(scope) && scope.kind === "owner") {
       qb.andWhere("owner.id = :uid", { uid: scope.userId })
@@ -269,6 +494,24 @@ export class LeadsService {
         { sq: q },
       )
     }
+
+    this.applyTrafficFilter(qb, traffic)
+    this.applyAdvancedFilters(qb, advanced)
+  }
+
+  /** Фільтр за джерелом трафіку (additionalData JSONB) */
+  private applyTrafficFilter(
+    qb: SelectQueryBuilder<Lead>,
+    traffic?: string,
+  ): void {
+    const t = (traffic || "").trim().toLowerCase()
+    if (t === "facebook") {
+      qb.andWhere(LEAD_TRAFFIC_FB_SQL)
+    } else if (t === "google") {
+      qb.andWhere(LEAD_TRAFFIC_GOOGLE_SQL)
+    } else if (t === "nosource") {
+      qb.andWhere(`NOT (${LEAD_TRAFFIC_FB_SQL} OR ${LEAD_TRAFFIC_GOOGLE_SQL})`)
+    }
   }
 
   private toRow(l: Lead): LeadListRow {
@@ -285,11 +528,13 @@ export class LeadsService {
     page: number,
     limit: number,
     searchQ?: string,
+    traffic?: string,
+    advanced?: LeadListAdvancedFilters,
   ): Promise<PaginatedLeads> {
     const qb = this.leadsRepository
       .createQueryBuilder("lead")
       .leftJoinAndSelect("lead.owner", "owner")
-    this.applyScopeFilters(qb, scope, filters, searchQ)
+    this.applyScopeFilters(qb, scope, filters, searchQ, traffic, advanced)
     qb.orderBy("lead.createdAt", "DESC")
     const total = await qb.getCount()
     const rows = await qb
@@ -314,6 +559,8 @@ export class LeadsService {
       filters,
       1,
       500,
+      undefined,
+      undefined,
       undefined,
     )
     return items
@@ -359,11 +606,13 @@ export class LeadsService {
     scope: DataScope,
     filters?: { ownerId?: number; unassigned?: boolean },
     searchQ?: string,
+    traffic?: string,
+    advanced?: LeadListAdvancedFilters,
   ): Promise<string> {
     const qb = this.leadsRepository
       .createQueryBuilder("lead")
       .leftJoinAndSelect("lead.owner", "owner")
-    this.applyScopeFilters(qb, scope, filters, searchQ)
+    this.applyScopeFilters(qb, scope, filters, searchQ, traffic, advanced)
     qb.orderBy("lead.createdAt", "DESC").take(10000)
     const rows = await qb.getMany()
 
@@ -441,7 +690,7 @@ export class LeadsService {
     return this.leadsRepository
       .createQueryBuilder("lead")
       .where(
-        "(lead.additionalData->>'clickId' = :cid OR lead.additionalData->>'subId' = :cid OR lead.additionalData->>'subId_a' = :cid)",
+        "(lead.\"additionalData\"->>'clickId' = :cid OR lead.\"additionalData\"->>'subId' = :cid OR lead.\"additionalData\"->>'subId_a' = :cid)",
         { cid },
       )
       .orderBy("lead.createdAt", "DESC")
@@ -494,5 +743,128 @@ export class LeadsService {
     lead.additionalData = ad as Record<string, unknown>
     await this.leadsRepository.save(lead)
     return { duplicate: false }
+  }
+
+  /** SQL-вираз ефективної ISO2 країни (колонка або geo/country у JSON) */
+  private effectiveCountrySql(alias = "lead"): string {
+    const ad = `${alias}."additionalData"`
+    return `COALESCE(
+      NULLIF(TRIM(${alias}.country_iso2), ''),
+      CASE
+        WHEN LENGTH(TRIM(COALESCE(${ad}->>'geo',''))) >= 2
+          AND SUBSTRING(UPPER(TRIM(${ad}->>'geo')) FROM 1 FOR 2) ~ '^[A-Z]{2}$'
+        THEN SUBSTRING(UPPER(TRIM(${ad}->>'geo')) FROM 1 FOR 2)
+        WHEN LENGTH(TRIM(COALESCE(${ad}->>'country',''))) >= 2
+          AND SUBSTRING(UPPER(TRIM(${ad}->>'country')) FROM 1 FOR 2) ~ '^[A-Z]{2}$'
+        THEN SUBSTRING(UPPER(TRIM(${ad}->>'country')) FROM 1 FOR 2)
+        ELSE NULL
+      END
+    )`
+  }
+
+  private leadTrafficBucket(lead: Lead): "facebook" | "google" | "other" {
+    const key = utmSourceToIconKey(lead.additionalData?.utmSource)
+    if (key === "facebook" || key === "instagram") {
+      return "facebook"
+    }
+    if (key === "google") {
+      return "google"
+    }
+    return "other"
+  }
+
+  async getGeoStatsForScope(
+    scope: DataScope,
+  ): Promise<{ items: { iso2: string; count: number }[] }> {
+    const expr = this.effectiveCountrySql("lead")
+    const qb = this.leadsRepository
+      .createQueryBuilder("lead")
+      .leftJoin("lead.owner", "owner")
+    this.applyScopeFilters(qb, scope, undefined, undefined, undefined, undefined)
+    qb.select(expr, "iso2")
+    qb.addSelect("COUNT(*)", "cnt")
+    qb.groupBy(expr)
+    qb.having(`${expr} IS NOT NULL`)
+    qb.orderBy("cnt", "DESC")
+    const raw = await qb.getRawMany()
+    return {
+      items: raw
+        .filter((r) => r.iso2)
+        .map((r) => ({
+          iso2: String(r.iso2).toUpperCase(),
+          count: Number(r.cnt),
+        })),
+    }
+  }
+
+  async getGeoDetailForScope(
+    scope: DataScope,
+    iso2: string,
+  ): Promise<{
+    iso2: string
+    count: number
+    traffic: {
+      facebookOnly: number
+      googleOnly: number
+      both: number
+      other: number
+    }
+    recent: {
+      id: number
+      createdAt: string
+      domain: string | null
+      traffic: string
+    }[]
+  }> {
+    const code = iso2.trim().toUpperCase()
+    if (!/^[A-Z]{2}$/.test(code)) {
+      throw new BadRequestException("country має бути ISO2")
+    }
+    const expr = this.effectiveCountrySql("lead")
+    const root = this.leadsRepository
+      .createQueryBuilder("lead")
+      .leftJoin("lead.owner", "owner")
+    this.applyScopeFilters(root, scope, undefined, undefined, undefined, undefined)
+    root.andWhere(`${expr} = :iso2`, { iso2: code })
+
+    const total = await root.getCount()
+
+    const facebookOnly = await root
+      .clone()
+      .andWhere(LEAD_TRAFFIC_FB_SQL)
+      .andWhere(`NOT (${LEAD_TRAFFIC_GOOGLE_SQL})`)
+      .getCount()
+    const googleOnly = await root
+      .clone()
+      .andWhere(LEAD_TRAFFIC_GOOGLE_SQL)
+      .andWhere(`NOT (${LEAD_TRAFFIC_FB_SQL})`)
+      .getCount()
+    const both = await root
+      .clone()
+      .andWhere(LEAD_TRAFFIC_FB_SQL)
+      .andWhere(LEAD_TRAFFIC_GOOGLE_SQL)
+      .getCount()
+    const tagged = facebookOnly + googleOnly + both
+    const other = Math.max(0, total - tagged)
+
+    const recentEntities = await root
+      .clone()
+      .orderBy("lead.createdAt", "DESC")
+      .take(10)
+      .getMany()
+
+    const recent = recentEntities.map((l) => ({
+      id: l.id,
+      createdAt: l.createdAt.toISOString(),
+      domain: l.domain ?? null,
+      traffic: this.leadTrafficBucket(l),
+    }))
+
+    return {
+      iso2: code,
+      count: total,
+      traffic: { facebookOnly, googleOnly, both, other },
+      recent,
+    }
   }
 }

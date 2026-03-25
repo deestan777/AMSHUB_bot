@@ -14,6 +14,7 @@ import { LeadsService } from "../leads/leads.service"
 import { UsersService } from "../users/users.service"
 import { parseTelegramAdminIdsFromEnv } from "../auth/telegram-widget.util"
 import { User, UserRole } from "../users/entities/user.entity"
+import { LeadStatus } from "../leads/entities/lead.entity"
 import { DataScope } from "../common/data-scope"
 import type { LeadListRow } from "../leads/leads.service"
 
@@ -116,6 +117,146 @@ export class TelegramBotService
     return `${user.role === UserRole.ADMIN ? "Адмін" : "Баєр"} (${user.email})`
   }
 
+  /** Профіль баєра за scope (для перевірки каналів FB/GA/без джерела). */
+  private async buyerProfile(scope: DataScope): Promise<User | null> {
+    if (scope.kind !== "owner") {
+      return null
+    }
+    return this.usersService.findById(scope.userId)
+  }
+
+  private async assertFbAccess(ctx: Context, scope: DataScope): Promise<boolean> {
+    if (scope.kind === "all") {
+      return true
+    }
+    const u = await this.buyerProfile(scope)
+    if (u && u.buyerFbEnabled === false) {
+      await ctx.reply(
+        "У вашому акаунті вимкнено Facebook. Зверніться до адміністратора.",
+      )
+      return false
+    }
+    return true
+  }
+
+  private async assertGoogleAccess(
+    ctx: Context,
+    scope: DataScope,
+  ): Promise<boolean> {
+    if (scope.kind === "all") {
+      return true
+    }
+    const u = await this.buyerProfile(scope)
+    if (u && u.buyerGoogleEnabled === false) {
+      await ctx.reply(
+        "У вашому акаунті вимкнено Google / GA4. Зверніться до адміністратора.",
+      )
+      return false
+    }
+    return true
+  }
+
+  /** Чи показувати фільтр «без джерела» у лідах (як у вебі). */
+  private async buyerShowsNoSourceTraffic(scope: DataScope): Promise<boolean> {
+    if (scope.kind === "all") {
+      return true
+    }
+    const u = await this.buyerProfile(scope)
+    return u == null || u.buyerNoSourceEnabled !== false
+  }
+
+  private async requireFullAdmin(
+    ctx: Context,
+  ): Promise<DataScope | null> {
+    const scope = await this.requireDataScope(ctx)
+    if (!scope || scope.kind !== "all") {
+      await ctx.reply("Ця дія доступна лише адміністратору.")
+      return null
+    }
+    return scope
+  }
+
+  private channelLine(
+    u: Pick<
+      User,
+      "buyerFbEnabled" | "buyerGoogleEnabled" | "buyerNoSourceEnabled"
+    >,
+  ): string {
+    const fb = u.buyerFbEnabled !== false ? "✓" : "✗"
+    const gg = u.buyerGoogleEnabled !== false ? "✓" : "✗"
+    const ns = u.buyerNoSourceEnabled !== false ? "✓" : "✗"
+    return `FB ${fb} · GA ${gg} · без джерела ${ns}`
+  }
+
+  private async buildMainMenu(scope: DataScope) {
+    let showFb = true
+    let showGg = true
+    if (scope.kind === "owner") {
+      const u = await this.buyerProfile(scope)
+      if (u) {
+        showFb = u.buyerFbEnabled !== false
+        showGg = u.buyerGoogleEnabled !== false
+      }
+    }
+    const row1 = [
+      Markup.button.callback("📊 Статистика", "nav:stats"),
+      Markup.button.callback("❓ Довідка", "nav:help"),
+    ]
+    const row2: ReturnType<typeof Markup.button.callback>[] = []
+    if (showFb) {
+      row2.push(Markup.button.callback("📷 Facebook", "nav:fb"))
+    }
+    if (showGg) {
+      row2.push(Markup.button.callback("📈 Google", "nav:gg"))
+    }
+    const rows = [row1]
+    if (row2.length) {
+      rows.push(row2)
+    }
+    rows.push([Markup.button.callback("👥 Ліди", "nav:leads")])
+    if (scope.kind === "all") {
+      rows.push([
+        Markup.button.callback("👤 Користувачі (адмін)", "nav:admusers"),
+      ])
+    }
+    return Markup.inlineKeyboard(rows)
+  }
+
+  private async buildLeadsMenu(scope: DataScope) {
+    let showFbTraffic = true
+    let showGgTraffic = true
+    if (scope.kind === "owner") {
+      const u = await this.buyerProfile(scope)
+      if (u) {
+        showFbTraffic = u.buyerFbEnabled !== false
+        showGgTraffic = u.buyerGoogleEnabled !== false
+      }
+    }
+    const showNs = await this.buyerShowsNoSourceTraffic(scope)
+    const trafficRow1: ReturnType<typeof Markup.button.callback>[] = [
+      Markup.button.callback("Трафік: усі", "ld:tr:all:24"),
+    ]
+    if (showFbTraffic) {
+      trafficRow1.push(Markup.button.callback("FB", "ld:tr:facebook:24"))
+    }
+    if (showGgTraffic) {
+      trafficRow1.push(Markup.button.callback("Google", "ld:tr:google:24"))
+    }
+    const trafficRow2 = showNs
+      ? [Markup.button.callback("Без джерела", "ld:tr:nosource:24")]
+      : []
+    return Markup.inlineKeyboard([
+      [
+        Markup.button.callback("Останні 12", "ld:list:12"),
+        Markup.button.callback("Останні 24", "ld:list:24"),
+      ],
+      trafficRow1,
+      ...(trafficRow2.length ? [trafficRow2] : []),
+      [Markup.button.callback("Кількість лідів", "ld:count")],
+      [Markup.button.callback("◀️ У головне меню", "nav:main")],
+    ])
+  }
+
   async onModuleInit() {
     const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
     if (!token) {
@@ -183,7 +324,7 @@ export class TelegramBotService
           "",
           "Швидке меню (кнопки нижче) дублює розділи веб-панелі: Facebook / Google / ліди та деталі логів.",
         ].join("\n"),
-        this.mainMenuMarkup(),
+        await this.buildMainMenu(scope),
       )
     })
 
@@ -193,6 +334,44 @@ export class TelegramBotService
         return
       }
       await ctx.reply(this.helpText(scope))
+    })
+
+    this.bot.command("users", async (ctx) => {
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      await this.replyAdminUsersList(ctx)
+    })
+
+    this.bot.command("user", async (ctx) => {
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      const raw = ctx.message && "text" in ctx.message ? ctx.message.text : ""
+      const parts = raw.trim().split(/\s+/)
+      const id = parts[1] ? parseInt(parts[1], 10) : NaN
+      if (!Number.isFinite(id)) {
+        await ctx.reply("Формат: /user <id> (id зі списку /users).")
+        return
+      }
+      await this.replyAdminUserCard(ctx, id)
+    })
+
+    this.bot.command("lead", async (ctx) => {
+      const scope = await this.requireDataScope(ctx)
+      if (!scope) {
+        return
+      }
+      const raw = ctx.message && "text" in ctx.message ? ctx.message.text : ""
+      const parts = raw.trim().split(/\s+/)
+      const id = parts[1] ? parseInt(parts[1], 10) : NaN
+      if (!Number.isFinite(id)) {
+        await ctx.reply("Формат: /lead <id> — картка ліда та зміна статусу.")
+        return
+      }
+      await this.replyLeadCard(ctx, scope, id)
     })
 
     this.bot.command("stats", async (ctx) => {
@@ -208,6 +387,9 @@ export class TelegramBotService
       if (!scope) {
         return
       }
+      if (!(await this.assertFbAccess(ctx, scope))) {
+        return
+      }
       await this.replyPixelsList(ctx, scope)
     })
 
@@ -216,12 +398,18 @@ export class TelegramBotService
       if (!scope) {
         return
       }
+      if (!(await this.assertGoogleAccess(ctx, scope))) {
+        return
+      }
       await this.replyGoogleStreamsList(ctx, scope)
     })
 
     this.bot.command("fb_logs", async (ctx) => {
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertFbAccess(ctx, scope))) {
         return
       }
       const raw = ctx.message && "text" in ctx.message ? ctx.message.text : ""
@@ -234,6 +422,9 @@ export class TelegramBotService
     this.bot.command("google_logs", async (ctx) => {
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertGoogleAccess(ctx, scope))) {
         return
       }
       const raw = ctx.message && "text" in ctx.message ? ctx.message.text : ""
@@ -269,7 +460,7 @@ export class TelegramBotService
       const parts = raw.trim().split(/\s+/)
       const n = parts[1] ? parseInt(parts[1], 10) : 24
       const limit = Number.isFinite(n) ? Math.min(Math.max(n, 1), 35) : 24
-      await this.replyLeadsPage(ctx, scope, limit)
+      await this.replyLeadsPage(ctx, scope, limit, undefined)
     })
 
     this.bot.command("menu", async (ctx) => {
@@ -277,12 +468,15 @@ export class TelegramBotService
       if (!scope) {
         return
       }
-      await ctx.reply("Меню AMS (як у веб-панелі):", this.mainMenuMarkup())
+      await ctx.reply("Меню AMS (як у веб-панелі):", await this.buildMainMenu(scope))
     })
 
     this.bot.command("fb_log", async (ctx) => {
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertFbAccess(ctx, scope))) {
         return
       }
       const raw = ctx.message && "text" in ctx.message ? ctx.message.text : ""
@@ -298,6 +492,9 @@ export class TelegramBotService
     this.bot.command("google_log", async (ctx) => {
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertGoogleAccess(ctx, scope))) {
         return
       }
       const raw = ctx.message && "text" in ctx.message ? ctx.message.text : ""
@@ -316,7 +513,7 @@ export class TelegramBotService
       if (!scope) {
         return
       }
-      await ctx.reply("Головне меню:", this.mainMenuMarkup())
+      await ctx.reply("Головне меню:", await this.buildMainMenu(scope))
     })
 
     this.bot.action(/^nav:stats$/, async (ctx) => {
@@ -343,6 +540,9 @@ export class TelegramBotService
       if (!scope) {
         return
       }
+      if (!(await this.assertFbAccess(ctx, scope))) {
+        return
+      }
       await ctx.reply("Facebook CAPI:", this.fbSubMenuMarkup())
     })
 
@@ -352,7 +552,19 @@ export class TelegramBotService
       if (!scope) {
         return
       }
+      if (!(await this.assertGoogleAccess(ctx, scope))) {
+        return
+      }
       await ctx.reply("Google GA4 (Measurement Protocol):", this.googleSubMenuMarkup())
+    })
+
+    this.bot.action(/^nav:admusers$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      await this.replyAdminUsersList(ctx)
     })
 
     this.bot.action(/^nav:leads$/, async (ctx) => {
@@ -361,13 +573,16 @@ export class TelegramBotService
       if (!scope) {
         return
       }
-      await ctx.reply("Ліди:", this.leadsSubMenuMarkup())
+      await ctx.reply("Ліди:", await this.buildLeadsMenu(scope))
     })
 
     this.bot.action(/^fb:pixels$/, async (ctx) => {
       await ctx.answerCbQuery()
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertFbAccess(ctx, scope))) {
         return
       }
       await this.replyPixelsList(ctx, scope)
@@ -377,6 +592,9 @@ export class TelegramBotService
       await ctx.answerCbQuery()
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertFbAccess(ctx, scope))) {
         return
       }
       const limit = Math.min(Math.max(parseInt(ctx.match![1], 10), 1), 40)
@@ -389,6 +607,9 @@ export class TelegramBotService
       if (!scope) {
         return
       }
+      if (!(await this.assertFbAccess(ctx, scope))) {
+        return
+      }
       const id = parseInt(ctx.match![1], 10)
       await this.replyFbLogDetail(ctx, scope, id)
     })
@@ -397,6 +618,9 @@ export class TelegramBotService
       await ctx.answerCbQuery()
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertGoogleAccess(ctx, scope))) {
         return
       }
       await this.replyGoogleStreamsList(ctx, scope)
@@ -408,6 +632,9 @@ export class TelegramBotService
       if (!scope) {
         return
       }
+      if (!(await this.assertGoogleAccess(ctx, scope))) {
+        return
+      }
       const limit = Math.min(Math.max(parseInt(ctx.match![1], 10), 1), 40)
       await this.replyGoogleMpLogsList(ctx, scope, limit)
     })
@@ -416,6 +643,9 @@ export class TelegramBotService
       await ctx.answerCbQuery()
       const scope = await this.requireDataScope(ctx)
       if (!scope) {
+        return
+      }
+      if (!(await this.assertGoogleAccess(ctx, scope))) {
         return
       }
       const id = parseInt(ctx.match![1], 10)
@@ -429,7 +659,104 @@ export class TelegramBotService
         return
       }
       const limit = Math.min(Math.max(parseInt(ctx.match![1], 10), 1), 35)
-      await this.replyLeadsPage(ctx, scope, limit)
+      await this.replyLeadsPage(ctx, scope, limit, undefined)
+    })
+
+    this.bot.action(/^ld:tr:(all|facebook|google|nosource):(\d+)$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireDataScope(ctx)
+      if (!scope) {
+        return
+      }
+      const kind = ctx.match![1]
+      const limit = Math.min(Math.max(parseInt(ctx.match![2], 10), 1), 35)
+      let traffic: string | undefined
+      if (kind === "facebook") {
+        if (!(await this.assertFbAccess(ctx, scope))) {
+          return
+        }
+        traffic = "facebook"
+      } else if (kind === "google") {
+        if (!(await this.assertGoogleAccess(ctx, scope))) {
+          return
+        }
+        traffic = "google"
+      } else if (kind === "nosource") {
+        if (!(await this.buyerShowsNoSourceTraffic(scope))) {
+          await ctx.reply("Фільтр «без джерела» вимкнено для вашого акаунта.")
+          return
+        }
+        traffic = "nosource"
+      } else {
+        traffic = undefined
+      }
+      await this.replyLeadsPage(ctx, scope, limit, traffic)
+    })
+
+    this.bot.action(/^ld:s:(\d+):(new|contacted|qualified|lost|spam)$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireDataScope(ctx)
+      if (!scope) {
+        return
+      }
+      const leadId = parseInt(ctx.match![1], 10)
+      const st = ctx.match![2] as LeadStatus
+      try {
+        await this.leads.updateForScope(leadId, scope, { status: st })
+        await ctx.reply(`Лід #${leadId}: статус оновлено → ${st}`)
+        await this.replyLeadCard(ctx, scope, leadId)
+      } catch (e: any) {
+        await ctx.reply(`Помилка: ${e?.message ?? e}`)
+      }
+    })
+
+    this.bot.action(/^au:v:(\d+)$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      const id = parseInt(ctx.match![1], 10)
+      await this.replyAdminUserCard(ctx, id)
+    })
+
+    this.bot.action(/^au:fb:(\d+)$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      const id = parseInt(ctx.match![1], 10)
+      await this.toggleUserBuyerChannel(ctx, id, "fb")
+    })
+
+    this.bot.action(/^au:gg:(\d+)$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      const id = parseInt(ctx.match![1], 10)
+      await this.toggleUserBuyerChannel(ctx, id, "gg")
+    })
+
+    this.bot.action(/^au:ns:(\d+)$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      const id = parseInt(ctx.match![1], 10)
+      await this.toggleUserBuyerChannel(ctx, id, "ns")
+    })
+
+    this.bot.action(/^au:list$/, async (ctx) => {
+      await ctx.answerCbQuery()
+      const scope = await this.requireFullAdmin(ctx)
+      if (!scope) {
+        return
+      }
+      await this.replyAdminUsersList(ctx)
     })
 
     this.bot.action(/^ld:count$/, async (ctx) => {
@@ -477,20 +804,6 @@ export class TelegramBotService
       })
   }
 
-  private mainMenuMarkup() {
-    return Markup.inlineKeyboard([
-      [
-        Markup.button.callback("📊 Статистика", "nav:stats"),
-        Markup.button.callback("❓ Довідка", "nav:help"),
-      ],
-      [
-        Markup.button.callback("📷 Facebook", "nav:fb"),
-        Markup.button.callback("📈 Google", "nav:gg"),
-      ],
-      [Markup.button.callback("👥 Ліди", "nav:leads")],
-    ])
-  }
-
   private fbSubMenuMarkup() {
     return Markup.inlineKeyboard([
       [Markup.button.callback("Список пікселів", "fb:pixels")],
@@ -513,17 +826,6 @@ export class TelegramBotService
     ])
   }
 
-  private leadsSubMenuMarkup() {
-    return Markup.inlineKeyboard([
-      [
-        Markup.button.callback("Останні 12", "ld:list:12"),
-        Markup.button.callback("Останні 24", "ld:list:24"),
-      ],
-      [Markup.button.callback("Кількість лідів", "ld:count")],
-      [Markup.button.callback("◀️ У головне меню", "nav:main")],
-    ])
-  }
-
   private fbLogDetailButtons() {
     return Markup.inlineKeyboard([
       [Markup.button.callback("◀️ FB меню", "nav:fb")],
@@ -540,22 +842,33 @@ export class TelegramBotService
 
   private async replyStatsSummary(ctx: Context, scope: DataScope) {
     try {
-      const pixels = await this.fbCapi.countPixels(scope)
-      const fbLogs = await this.fbCapi.countLogs(scope)
-      const streams = await this.googleCapi.countStreams(scope)
-      const mpLogs = await this.googleCapi.countMpLogs(scope)
-      const lines = [
+      const lines: string[] =
         scope.kind === "all"
-          ? "Статистика AMS (усі користувачі):"
-          : "Ваша статистика:",
-        `• FB пікселі: ${pixels}`,
-        `• FB CAPI логи: ${fbLogs}`,
-        `• Google GA4 стріми: ${streams}`,
-        `• Google MP логи: ${mpLogs}`,
-      ]
+          ? ["Статистика AMS (усі користувачі):"]
+          : ["Ваша статистика:"]
       if (scope.kind === "all") {
-        const leads = await this.leads.count()
-        lines.splice(1, 0, `• Ліди: ${leads}`)
+        lines.push(`• Ліди: ${await this.leads.count()}`)
+        lines.push(`• FB пікселі: ${await this.fbCapi.countPixels(scope)}`)
+        lines.push(`• FB CAPI логи: ${await this.fbCapi.countLogs(scope)}`)
+        lines.push(`• Google GA4 стріми: ${await this.googleCapi.countStreams(scope)}`)
+        lines.push(`• Google MP логи: ${await this.googleCapi.countMpLogs(scope)}`)
+      } else {
+        const u = await this.buyerProfile(scope)
+        let showFb = true
+        let showGg = true
+        if (u) {
+          showFb = u.buyerFbEnabled !== false
+          showGg = u.buyerGoogleEnabled !== false
+        }
+        lines.push(`• Ліди: ${await this.leads.count(scope)}`)
+        if (showFb) {
+          lines.push(`• FB пікселі: ${await this.fbCapi.countPixels(scope)}`)
+          lines.push(`• FB CAPI логи: ${await this.fbCapi.countLogs(scope)}`)
+        }
+        if (showGg) {
+          lines.push(`• Google GA4 стріми: ${await this.googleCapi.countStreams(scope)}`)
+          lines.push(`• Google MP логи: ${await this.googleCapi.countMpLogs(scope)}`)
+        }
       }
       await ctx.reply(lines.join("\n"))
     } catch (e: any) {
@@ -722,7 +1035,12 @@ export class TelegramBotService
     }
   }
 
-  private async replyLeadsPage(ctx: Context, scope: DataScope, limit: number) {
+  private async replyLeadsPage(
+    ctx: Context,
+    scope: DataScope,
+    limit: number,
+    traffic?: string,
+  ) {
     try {
       const { items: rows } = await this.leads.findPageForScope(
         scope,
@@ -730,25 +1048,173 @@ export class TelegramBotService
         1,
         limit,
         undefined,
+        traffic,
+        undefined,
       )
       const head = rows as LeadListRow[]
+      const trafficLabel =
+        traffic === "facebook"
+          ? " (трафік: Facebook)"
+          : traffic === "google"
+            ? " (трафік: Google)"
+            : traffic === "nosource"
+              ? " (без чіткого джерела)"
+              : ""
       if (!head.length) {
-        await ctx.reply("Лідів немає.", this.leadsSubMenuMarkup())
+        await ctx.reply(`Лідів немає${trafficLabel}.`, await this.buildLeadsMenu(scope))
         return
       }
       const lines = head.map((l) => this.formatLeadTelegramLine(l))
       const title =
         scope.kind === "all"
-          ? `Останні ліди (до ${limit}, усі баєри):`
-          : `Ваші останні ліди (до ${limit}):`
+          ? `Останні ліди (до ${limit}, усі баєри)${trafficLabel}:`
+          : `Ваші останні ліди (до ${limit})${trafficLabel}:`
       await this.replyChunked(
         ctx,
         [title, ...lines].join("\n"),
         3900,
-        this.leadsSubMenuMarkup(),
+        await this.buildLeadsMenu(scope),
       )
     } catch (e: any) {
       await ctx.reply(`Помилка: ${e?.message ?? e}`)
+    }
+  }
+
+  private leadDetailKeyboard(leadId: number) {
+    return Markup.inlineKeyboard([
+      [
+        Markup.button.callback("new", `ld:s:${leadId}:new`),
+        Markup.button.callback("contacted", `ld:s:${leadId}:contacted`),
+        Markup.button.callback("qualified", `ld:s:${leadId}:qualified`),
+      ],
+      [
+        Markup.button.callback("lost", `ld:s:${leadId}:lost`),
+        Markup.button.callback("spam", `ld:s:${leadId}:spam`),
+      ],
+      [Markup.button.callback("◀️ Меню лідів", "nav:leads")],
+    ])
+  }
+
+  private async replyLeadCard(ctx: Context, scope: DataScope, id: number) {
+    try {
+      const row = await this.leads.findOneForScope(id, scope)
+      const l = row as LeadListRow
+      const lines = [
+        `Лід #${l.id}`,
+        `Статус: ${l.status}`,
+        `Ім’я: ${l.fullName || "—"}`,
+        `Email: ${l.email || "—"}`,
+        `Тел: ${l.phone || "—"}`,
+        `Домен: ${l.domain || "—"}`,
+        l.display?.utmSummary ? `UTM: ${l.display.utmSummary}` : "",
+        l.owner?.email ? `Баєр: ${l.owner.email}` : "",
+      ].filter(Boolean)
+      await ctx.reply(lines.join("\n"), this.leadDetailKeyboard(l.id))
+    } catch {
+      await ctx.reply("Лід не знайдено або немає доступу.")
+    }
+  }
+
+  private async replyAdminUsersList(ctx: Context) {
+    try {
+      const rows = await this.usersService.findAll()
+      const lines = rows.map((u) => {
+        const ch =
+          u.role === UserRole.BUYER ? ` ${this.channelLine(u)}` : ""
+        return `#${u.id} ${u.email} [${u.role}]${ch}`
+      })
+      const btns = rows.slice(0, 10).map((u) => [
+        Markup.button.callback(
+          `#${u.id} ${u.email.slice(0, 22)}`,
+          `au:v:${u.id}`,
+        ),
+      ])
+      btns.push([
+        Markup.button.callback("◀️ Головне меню", "nav:main"),
+      ])
+      await this.replyChunked(
+        ctx,
+        ["Користувачі (як у веб «Users»):", ...lines].join("\n"),
+        3900,
+        Markup.inlineKeyboard(btns),
+      )
+    } catch (e: any) {
+      await ctx.reply(`Помилка: ${e?.message ?? e}`)
+    }
+  }
+
+  private async replyAdminUserCard(ctx: Context, id: number) {
+    try {
+      const u = await this.usersService.findById(id)
+      const pub = this.usersService.toPublic(u)
+      const lines = [
+        `#${pub.id} ${pub.email}`,
+        `Роль: ${pub.role}`,
+        pub.role === UserRole.BUYER ? this.channelLine(u) : "",
+        `Telegram id: ${pub.telegramId || "—"}`,
+        pub.role === UserRole.BUYER && pub.leadsApiKey
+          ? `API key: ${pub.leadsApiKey.slice(0, 14)}…`
+          : "",
+      ].filter(Boolean) as string[]
+      const kbRows: ReturnType<typeof Markup.button.callback>[][] = []
+      if (pub.role === UserRole.BUYER) {
+        kbRows.push([
+          Markup.button.callback(
+            `FB ${pub.buyerFbEnabled !== false ? "✓" : "✗"}`,
+            `au:fb:${id}`,
+          ),
+          Markup.button.callback(
+            `GA ${pub.buyerGoogleEnabled !== false ? "✓" : "✗"}`,
+            `au:gg:${id}`,
+          ),
+          Markup.button.callback(
+            `Інш ${pub.buyerNoSourceEnabled !== false ? "✓" : "✗"}`,
+            `au:ns:${id}`,
+          ),
+        ])
+      }
+      kbRows.push([
+        Markup.button.callback("Список", "au:list"),
+        Markup.button.callback("Меню", "nav:main"),
+      ])
+      await ctx.reply(lines.join("\n"), Markup.inlineKeyboard(kbRows))
+    } catch {
+      await ctx.reply("Користувача не знайдено.")
+    }
+  }
+
+  private async toggleUserBuyerChannel(
+    ctx: Context,
+    userId: number,
+    which: "fb" | "gg" | "ns",
+  ) {
+    try {
+      const u = await this.usersService.findById(userId)
+      if (u.role !== UserRole.BUYER) {
+        await ctx.reply("Канали можна змінювати лише для buyer.")
+        await this.replyAdminUserCard(ctx, userId)
+        return
+      }
+      if (which === "fb") {
+        const next = !(u.buyerFbEnabled !== false)
+        await this.usersService.update(userId, { buyerFbEnabled: next })
+      } else if (which === "gg") {
+        const next = !(u.buyerGoogleEnabled !== false)
+        await this.usersService.update(userId, { buyerGoogleEnabled: next })
+      } else {
+        const next = !(u.buyerNoSourceEnabled !== false)
+        await this.usersService.update(userId, { buyerNoSourceEnabled: next })
+      }
+      await ctx.reply("Збережено.")
+      await this.replyAdminUserCard(ctx, userId)
+    } catch (e: any) {
+      const msg =
+        e?.message ||
+        (Array.isArray(e?.response?.message)
+          ? e.response.message.join(", ")
+          : e?.response?.message) ||
+        String(e)
+      await ctx.reply(`Помилка: ${msg}`)
     }
   }
 
@@ -789,20 +1255,32 @@ export class TelegramBotService
 
   private helpText(scope: DataScope): string {
     const base = [
-      "/menu — головне меню з кнопками (як вкладки FB/Google/ліди у вебі)",
-      "/stats — лічильники (для адміна включає ліди)",
-      "/pixels — FB пікселі",
-      "/google_streams — GA4 стріми",
+      "/menu — головне меню (кнопки як у вебі; FB/GA зникнуть, якщо канал вимкнено для баєра)",
+      "/stats — лічильники (у баєра — лише увімкнені канали + ліди)",
+      "/pixels — FB пікселі (якщо дозволено)",
+      "/google_streams — GA4 стріми (якщо дозволено)",
       "/fb_logs [N] — останні N FB логів + кнопки id → JSON",
       "/fb_log <id> — деталі одного FB логу",
       "/google_logs [N] — останні N MP логів + кнопки id",
       "/google_log <id> — деталі одного MP логу",
-      "/leads [N] — останні ліди з прапорами (geo/тел/мова), N за замовч. 24, макс. 35",
-      "/leads_count — кількість лідів (усі / лише ваші)",
+      "/leads [N] — останні ліди (N за замовч. 24); у меню — фільтр за трафіком (як у вебі)",
+      "/leads_count — кількість лідів",
+      "/lead <id> — картка ліда та зміна статусу (як Edit у вебі)",
       "/myid — ваш Telegram user id",
     ]
+    if (scope.kind === "all") {
+      base.push(
+        "/users — список користувачів (адмін, як Users у вебі)",
+        "/user <id> — картка + перемикачі FB / GA / «без джерела» (лише buyer)",
+      )
+    }
     base.push("/help — ця довідка")
-    return ["Команди:", ...base.map((c) => `• ${c}`)].join("\n")
+    return [
+      "Команди:",
+      ...base.map((c) => `• ${c}`),
+      "",
+      "Обмеження баєра (FB, Google, «без джерела») такі самі, як у веб-кабінеті.",
+    ].join("\n")
   }
 
   async onModuleDestroy() {

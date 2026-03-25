@@ -75,6 +75,7 @@ export class ChatGateway implements OnGatewayConnection {
       return
     }
     ;(client.data as { user?: ChatUserSnapshot }).user = u
+    void this.usersService.touchLastSeen(u.id)
     try {
       const init = await this.chatService.getInitialPayload()
       client.emit("chat:init", init)

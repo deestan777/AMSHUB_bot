@@ -161,4 +161,15 @@ export class ChatService {
     const state = await this.getOrCreateRoomState()
     return state.readOnlyUntil ? state.readOnlyUntil.toISOString() : null
   }
+
+  /** Публічні повідомлення користувача в глобальному чаті (для картки профілю) */
+  async findRecentByUserId(userId: number, take = 20): Promise<ChatMessageDto[]> {
+    const rows = await this.msgRepo.find({
+      where: { roomId: ROOM, senderId: userId, kind: "user" as const },
+      order: { createdAt: "DESC" },
+      take,
+    })
+    rows.reverse()
+    return rows.map((m) => this.toDto(m))
+  }
 }

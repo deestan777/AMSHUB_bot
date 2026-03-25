@@ -21,7 +21,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed:demo": "ts-node -r dotenv/config scripts/seed-demo-analytics.ts",
-    "seed:google-demo": "ts-node -r dotenv/config scripts/seed-demo-analytics.ts"
+    "seed:google-demo": "ts-node -r dotenv/config scripts/seed-demo-analytics.ts",
+    "seed:bulk-buyers": "ts-node -r dotenv/config scripts/seed-bulk-buyers.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.0",

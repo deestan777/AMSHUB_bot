@@ -26,12 +26,12 @@
         <span class="card-value">{{ usersCount ?? "—" }}</span>
         <span class="card-hint">{{ t("dashboard.usersHint") }}</span>
       </router-link>
-      <router-link class="card ams-card-hover" to="/facebook">
+      <router-link v-if="auth.buyerFbEnabled" class="card ams-card-hover" to="/facebook">
         <span class="card-label">{{ t("nav.facebook") }}</span>
         <span class="card-value">{{ pixelsCount ?? "—" }}</span>
         <span class="card-hint">{{ t("dashboard.facebookHint") }}</span>
       </router-link>
-      <router-link class="card ams-card-hover" to="/google">
+      <router-link v-if="auth.buyerGoogleEnabled" class="card ams-card-hover" to="/google">
         <span class="card-label">{{ t("dashboard.google") }}</span>
         <span class="card-value">{{ streamsCount ?? "—" }}</span>
         <span class="card-hint">{{ t("dashboard.googleHint") }}</span>
@@ -41,6 +41,8 @@
     <h3 class="section-title">{{ t("dashboard.liveChat") }}</h3>
     <DashboardChat />
 
+    <WorldLeadsMap />
+
     <p class="muted foot">{{ t("dashboard.foot") }}</p>
   </div>
 </template>
@@ -48,6 +50,7 @@
 <script setup>
 import { computed } from "vue"
 import DashboardChat from "../components/DashboardChat.vue"
+import WorldLeadsMap from "../components/WorldLeadsMap.vue"
 import { useQuery } from "@tanstack/vue-query"
 import { useI18n } from "vue-i18n"
 import api from "../api/http"
@@ -59,10 +62,12 @@ const auth = useAuthStore()
 const pixelsQ = useQuery({
   queryKey: ["fb-pixels"],
   queryFn: async () => (await api.get("/api/fb/pixels")).data,
+  enabled: computed(() => auth.buyerFbEnabled),
 })
 const streamsQ = useQuery({
   queryKey: ["google-streams"],
   queryFn: async () => (await api.get("/api/google/streams")).data,
+  enabled: computed(() => auth.buyerGoogleEnabled),
 })
 const leadsQ = useQuery({
   queryKey: ["leads", "dash-count", { page: 1, limit: 1 }],

@@ -1,5 +1,6 @@
-import { IsEmail, IsString, MinLength } from "class-validator"
+import { IsEmail, IsString, MinLength, IsEnum, IsOptional } from "class-validator"
 import { ApiProperty } from "@nestjs/swagger"
+import { UserRole } from "../../users/entities/user.entity"
 
 export class RegisterDto {
   @ApiProperty({ example: "John Doe" })
@@ -14,4 +15,9 @@ export class RegisterDto {
   @IsString()
   @MinLength(6)
   password: string
+
+  @ApiProperty({ example: "buyer", enum: UserRole, required: false })
+  @IsOptional()
+  @IsEnum(UserRole)
+  role?: UserRole
 }

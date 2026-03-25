@@ -34,12 +34,20 @@
         active-class="active"
         >{{ t("nav.users") }}</router-link
       >
-      <router-link class="nav-link ams-btn-anim" to="/facebook" active-class="active">{{
-        t("nav.facebook")
-      }}</router-link>
-      <router-link class="nav-link ams-btn-anim" to="/google" active-class="active">{{
-        t("nav.google")
-      }}</router-link>
+      <router-link
+        v-if="auth.buyerFbEnabled"
+        class="nav-link ams-btn-anim"
+        to="/facebook"
+        active-class="active"
+        >{{ t("nav.facebook") }}</router-link
+      >
+      <router-link
+        v-if="auth.buyerGoogleEnabled"
+        class="nav-link ams-btn-anim"
+        to="/google"
+        active-class="active"
+        >{{ t("nav.google") }}</router-link
+      >
       <router-link class="nav-link ams-btn-anim" to="/profile" active-class="active">{{
         t("nav.profile")
       }}</router-link>

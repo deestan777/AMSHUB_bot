@@ -54,6 +54,10 @@ export class Lead {
   @Column({ type: "text", nullable: true })
   notes: string | null
 
+  /** ISO2 країни (для карти / аналітики), з гео або телефону ліда */
+  @Column({ name: "country_iso2", type: "varchar", length: 2, nullable: true })
+  countryIso2: string | null
+
   @CreateDateColumn()
   createdAt: Date
 }

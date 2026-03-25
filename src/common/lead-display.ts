@@ -26,7 +26,7 @@ export type LeadDisplayInfo = {
   flagsLine: string
 }
 
-const PHONE_PREFIX_TO_ISO2: [string, string][] = [
+export const PHONE_PREFIX_TO_ISO2: [string, string][] = [
   ["380", "UA"],
   ["48", "PL"],
   ["49", "DE"],
@@ -57,7 +57,8 @@ const PHONE_PREFIX_TO_ISO2: [string, string][] = [
   ["1", "US"],
 ]
 
-const LANG_TO_ISO2: Record<string, string> = {
+/** Мапа мови (BCP47 primary) → умовна країна для фільтрів / прапорців */
+export const LANG_TO_ISO2: Record<string, string> = {
   uk: "UA",
   ua: "UA",
   en: "US",
@@ -79,6 +80,21 @@ const LANG_TO_ISO2: Record<string, string> = {
   ar: "AE",
   ja: "JP",
   zh: "CN",
+}
+
+/**
+ * SQL-вираз: BCP47 primary з JSON-поля → ISO2 країни (як у langToIso2).
+ * fieldSql — фрагмент на кшталт lead."additionalData"->>'lang'
+ */
+export function buildSqlLangFieldToIso2(fieldSql: string): string {
+  const inner = `LOWER(SPLIT_PART(BTRIM(COALESCE(${fieldSql}, '')), '-', 1))`
+  const whens = Object.entries(LANG_TO_ISO2)
+    .map(
+      ([lang, iso]) =>
+        `WHEN ${inner} = '${lang.replace(/'/g, "''")}' THEN '${iso}'`,
+    )
+    .join(" ")
+  return `(CASE ${whens} ELSE NULL END)`
 }
 
 export function flagEmojiFromIso2(iso2: string | null | undefined): string {

@@ -29,6 +29,33 @@ function isAuthPublicPath(url) {
 api.interceptors.response.use(
   (r) => r,
   (err) => {
+    // #region agent log
+    try {
+      fetch(
+        "http://127.0.0.1:7932/ingest/62c69b65-781f-4096-9acb-706ba4eba44f",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "dddf25",
+          },
+          body: JSON.stringify({
+            sessionId: "dddf25",
+            location: "api/http.js:responseInterceptor",
+            message: "Axios response error",
+            data: {
+              status: err?.response?.status,
+              reqUrl: err?.config?.url || "",
+              isAuthPublic: isAuthPublicPath(err?.config?.url || ""),
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {})
+    } catch {
+      // ignore logging errors
+    }
+    // #endregion
     const status = err.response?.status
     const reqUrl = err.config?.url || ""
     if (status === 401 && !isAuthPublicPath(reqUrl)) {

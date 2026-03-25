@@ -35,7 +35,14 @@
           <div v-else class="msg-avatar ph">{{ shortName(m.senderName) }}</div>
           <div class="msg-body">
             <div class="msg-meta">
-              <span class="msg-name">{{ m.senderName || t("chat.emptyName") }}</span>
+              <router-link
+                v-if="m.senderId"
+                class="msg-name msg-name--link"
+                :to="{ name: 'user-profile', params: { id: String(m.senderId) } }"
+              >
+                {{ m.senderName || t("chat.emptyName") }}
+              </router-link>
+              <span v-else class="msg-name">{{ m.senderName || t("chat.emptyName") }}</span>
               <span class="msg-role">{{ roleLabel(m.senderRole) }}</span>
               <time class="msg-time">{{ formatTime(m.createdAt) }}</time>
             </div>
@@ -397,6 +404,13 @@ onUnmounted(() => {
 .msg-name {
   font-weight: 600;
   color: var(--ams-text);
+}
+.msg-name--link {
+  text-decoration: none;
+  color: var(--ams-accent);
+}
+.msg-name--link:hover {
+  text-decoration: underline;
 }
 .msg-role {
   font-size: 0.72rem;
